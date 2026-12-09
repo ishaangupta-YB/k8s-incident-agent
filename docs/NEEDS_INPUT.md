@@ -45,8 +45,8 @@ each item records what was done in the meantime. Newest items are at the bottom 
   `--no-ff`, which keeps every lane commit. That is P2 task 1 (merge) done early for
   preservation only. No P2 wiring was started. Contract change requests and shared-file requests
   from the handoffs are still open for your P2 decision (PROMPTS "P2 Step 1").
-- [ ] **B3. Tags.** `p0-contracts` (contracts commit) and `p1-start` (P1 briefs commit, where
-  lanes branch) exist locally only. See B1.
+- [x] **B3. Tags.** `p0-contracts` (contracts commit) and `p1-start` (P1 briefs commit, where
+  lanes branch) exist locally only. See B1. **RESOLVED 2026-12-09: the author pushed both annotated tags from a local clone; `git ls-remote --tags origin` shows `p0-contracts` -> `8c1f5ba74a33b2894d859412afee58dafc70735b` and `p1-start` -> `e9efbc4fb53bc3feb5246f4429bd6bf38f26e542`, the original commits (see F3).**
 - [ ] **B5. The `.env` read-deny rule also blocks `.env.example`.** `Read(./.env.*)` matches it.
   If you want sessions to maintain `.env.example`, add an allow rule for it, or narrow the deny
   to `./.env` and `./.env.local`-style names.
@@ -128,9 +128,9 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   `COOLDOWN_S`, `APPROVAL_CHECK_S`, the verified Haiku profile ID, and a note that `API_KEY` is
   accepted for `INCEPTION_API_KEY`. The deny rule in `.claude/settings.json` was narrowed to
   `.env`, `.env.local` and `.env.*.local`, so the next session can edit it.
-- [ ] **F3. Tags.** `p0-contracts` and `p1-start` exist only locally; the session proxy refused
+- [x] **F3. Tags.** `p0-contracts` and `p1-start` exist only locally; the session proxy refused
   tag pushes. Push them from your machine if you want them on GitHub (`git push origin --tags`
-  after fetching), or drop them.
+  after fetching), or drop them. **RESOLVED 2026-12-09: the author pushed both annotated tags from a local clone; `git ls-remote --tags origin` shows `p0-contracts` -> `8c1f5ba74a33b2894d859412afee58dafc70735b` and `p1-start` -> `e9efbc4fb53bc3feb5246f4429bd6bf38f26e542`, the original commits. Do not recreate or move them.**
 - [x] **F4. A3 `DryRun.expected`** deferred to P3 (kind reconcile decides). No contract changed
   in P2.
 

@@ -25,8 +25,8 @@ Known issues: Bedrock answered 403 PermissionDenied during `make record` (no wor
 credentials yet; see NEEDS_INPUT C1). Decide timed out once during the recording and
 the chain failed over correctly. Debounce windows are in memory and reopen on restart. The demo
 script picks `to_revision` as the highest revision whose image differs from the bad image, which is right
-for the sim but not a general strategy. Tags `p0-contracts` and `p1-start` exist locally only
-(the proxy refused tag pushes).
+for the sim but not a general strategy. Tags `p0-contracts` and `p1-start`: the proxy refused tag pushes from
+the session; resolved on 2026-12-09, when the author pushed both from a local clone (NEEDS_INPUT F3).
 How to verify: `make test` (426), `make lint`, `REPLAY=1 make sim` then `make demo` in a second
 shell (or `./scripts/demo_curl.sh`), and for kill -9: `PAUSE_AT_APPROVAL=1` in demo_curl, kill the
 server, start it again, rerun demo_curl with `RUN_ID=<id>`.
