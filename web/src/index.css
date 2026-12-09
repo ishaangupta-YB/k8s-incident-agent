@@ -128,3 +128,9 @@
     @apply font-sans;
     }
 }
+
+/* Console: outline the event an evidence link points at (no animation). */
+.seq-flash {
+  outline: 2px solid var(--color-amber-500);
+  outline-offset: 2px;
+}

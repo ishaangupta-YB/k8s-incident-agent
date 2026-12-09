@@ -75,14 +75,14 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P1 lane D web
 
-- [ ] lib/events.ts, lib/fold.ts, lib/stream.ts with MockStream
-- [ ] Layout: left panel, timeline, meter and controls, report card
-- [ ] Approval card with diff, edit, reject, countdown, support probability
-- [ ] Evidence highlights, injection badge, provider badges, failover marker
-- [ ] Controls wired (mocked)
-- [ ] Runs list and run detail
-- [ ] `tsc --noEmit` passes
-- [ ] Handoff note
+- [x] lib/events.ts, lib/fold.ts, lib/stream.ts with MockStream
+- [x] Layout: left panel, timeline, meter and controls, report card
+- [x] Approval card with diff, edit, reject, countdown, support probability
+- [x] Evidence highlights, injection badge, provider badges, failover marker
+- [x] Controls wired (mocked)
+- [x] Runs list and run detail
+- [x] `tsc --noEmit` passes
+- [x] Handoff note
 
 ## P2 integration
 
