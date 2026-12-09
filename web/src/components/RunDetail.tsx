@@ -1,6 +1,8 @@
-// Run detail page (#/runs/<id>): left panel, step timeline, meter, report card.
+// Run detail page (#/runs/<id>): left panel, step timeline, meter and controls, report card.
 // The stream is folded client-side (lib/fold.ts), so the page works from events alone.
 
+import { ApprovalCard } from '@/components/ApprovalCard'
+import { Controls, ModeSelector } from '@/components/Controls'
 import { LeftPanel } from '@/components/LeftPanel'
 import { ConnectionIndicator, Meter, Providers } from '@/components/Meter'
 import { ReportCard } from '@/components/ReportCard'
@@ -23,7 +25,7 @@ export function RunDetail({ runId, operator }: { runId: string; operator: string
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)_320px] items-start gap-3 p-3">
       <aside className="sticky top-3 max-h-[calc(100vh-1.5rem)] overflow-y-auto">
-        <LeftPanel s={s} />
+        <LeftPanel s={s} modeSelector={<ModeSelector s={s} operator={operator} />} />
       </aside>
       <main className="flex min-w-0 flex-col gap-3">
         {view.error && (
@@ -31,12 +33,19 @@ export function RunDetail({ runId, operator }: { runId: string; operator: string
             fold error: {view.error}
           </div>
         )}
-        <Timeline s={s} events={view.events} />
+        <Timeline
+          s={s}
+          events={view.events}
+          renderApproval={(request, decided) => (
+            <ApprovalCard s={s} request={request} decided={decided} operator={operator} now={now} />
+          )}
+        />
         <ReportCard s={s} operator={operator} />
       </main>
       <aside className="sticky top-3 flex max-h-[calc(100vh-1.5rem)] flex-col gap-3 overflow-y-auto">
         <ConnectionIndicator conn={{ ...view.conn, lastSeq: s.seq }} onDrop={view.drop} mock={MOCK} />
         <Meter s={s} now={now} />
+        <Controls s={s} operator={operator} />
         <Providers s={s} />
       </aside>
     </div>
