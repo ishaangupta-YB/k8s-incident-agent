@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "fold-check": "node --experimental-strip-types --no-warnings scripts/fold-check.ts",
+    "dev:mock": "VITE_MOCK=1 vite",
+    "build:mock": "VITE_MOCK=1 vite build"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
