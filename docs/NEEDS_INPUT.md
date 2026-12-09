@@ -31,17 +31,22 @@ each item records what was done in the meantime. Newest items are at the bottom 
 
 ## B. Process deviations taken overnight
 
-- [ ] **B1. Commits and pushes.** CLAUDE.md says "propose a commit message and wait for
-  approval; do not push." The overnight brief said not to stop, and the cloud container is
-  ephemeral (unpushed work is lost). Commits were made with the PHASES messages and pushed to
-  the session branch `claude/blissful-hypatia-k3nzuz` only. `main` was not touched.
+- [ ] **B1. Commits and pushes. ACTION NEEDED: nothing is pushed yet.** CLAUDE.md says
+  "propose a commit message and wait for approval; do not push." The overnight brief said not
+  to stop, so commits were made locally with the PHASES messages and trailers, on the session
+  branch `claude/blissful-hypatia-k3nzuz`, with tags `p0-contracts` and `p1-start`. The push to
+  the session branch was **refused by the session's permission check** (consistent with "do not
+  push"). It was not retried another way. The cloud container is ephemeral, so please push (or
+  approve a push) soon:
+  `git push -u origin claude/blissful-hypatia-k3nzuz && git push origin p0-contracts p1-start`.
+  `main` was not touched.
 - [ ] **B2. Lane branches.** P1 lanes ran as parallel agents on local `lane/*` branches in
   worktrees. Only the session branch can be pushed, so each lane was merged into it with
   `--no-ff`, which keeps every lane commit. That is P2 task 1 (merge) done early for
   preservation only. No P2 wiring was started. Contract change requests and shared-file requests
   from the handoffs are still open for your P2 decision (PROMPTS "P2 Step 1").
-- [ ] **B3. Tag `p0-contracts`.** Created locally on the P0 contracts commit. See the P0 handoff
-  for whether the push of the tag was accepted.
+- [ ] **B3. Tags.** `p0-contracts` (contracts commit) and `p1-start` (P1 briefs commit, where
+  lanes branch) exist locally only. See B1.
 - [ ] **B5. The `.env` read-deny rule also blocks `.env.example`.** `Read(./.env.*)` matches it.
   If you want sessions to maintain `.env.example`, add an allow rule for it, or narrow the deny
   to `./.env` and `./.env.local`-style names.
