@@ -85,6 +85,11 @@ class Settings:
     public_demo: bool = False
     otel_enabled: bool = False
     otel_endpoint: str = "http://127.0.0.1:6006/v1/traces"
+    sim_state_path: str = "data/sim.pkl"
+    replay_path: str = "tests/fixtures/replay/bad_deploy.jsonl"
+    debounce_s: float = 30.0
+    cooldown_s: float = 300.0
+    approval_check_s: float = 5.0
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -109,7 +114,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         planner_chain=parse_chain(get("PLANNER_CHAIN") or DEFAULT_PLANNER_CHAIN),
         summarizer_chain=parse_chain(get("SUMMARIZER_CHAIN") or DEFAULT_SUMMARIZER_CHAIN),
         judge_chain=parse_chain(get("JUDGE_CHAIN") or DEFAULT_JUDGE_CHAIN),
-        inception_api_key=get("INCEPTION_API_KEY"),
+        # The deployment environment provides the Mercury key as API_KEY; INCEPTION_API_KEY wins.
+        inception_api_key=get("INCEPTION_API_KEY") or get("API_KEY"),
         inception_base_url=get("INCEPTION_BASE_URL") or "https://api.inceptionlabs.ai/v1",
         aws_region=get("AWS_REGION") or "us-east-1",
         aws_profile=get("AWS_PROFILE"),
@@ -122,4 +128,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         public_demo=public_demo,
         otel_enabled=_flag(get("OTEL_ENABLED")),
         otel_endpoint=get("OTEL_EXPORTER_OTLP_ENDPOINT") or "http://127.0.0.1:6006/v1/traces",
+        sim_state_path=get("SIM_STATE_PATH") or "data/sim.pkl",
+        replay_path=get("REPLAY_PATH") or "tests/fixtures/replay/bad_deploy.jsonl",
+        debounce_s=float(get("DEBOUNCE_S") or 30),
+        cooldown_s=float(get("COOLDOWN_S") or 300),
+        approval_check_s=float(get("APPROVAL_CHECK_S") or 5),
     )
