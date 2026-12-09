@@ -86,7 +86,7 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P2 integration
 
-- [ ] Merge A, B, C, D with `--no-ff`; tests green after each
+- [x] Merge A, B, C, D with `--no-ff`; tests green after each
 - [ ] main.py wiring and backend selection
 - [ ] api.py all routes, SSE replay and heartbeat
 - [ ] Approval expiry task, 409s

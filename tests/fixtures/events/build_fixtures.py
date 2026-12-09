@@ -179,8 +179,11 @@ class RunBuilder:
         structured: dict | None = None,
         duration_ms: int = 120,
         dt: float = 0.3,
+        shown_lines: int | None = None,
     ) -> int:
         lines = content.count("\n") + 1
+        if shown_lines is not None:
+            lines = shown_lines
         return self.add(
             EventType.TOOL_COMPLETED,
             {
@@ -981,10 +984,15 @@ def build_bad_deploy() -> list[Event]:
         s,
         c_fix1,
         "restart_deployment",
+        # Convention 7: an edited action's result starts with the operator edit note. Line counts
+        # describe the tool output only, as app/agent/actions.py writes them.
+        '[operator alice edited this action to restart_deployment({"name": "api", "ns": "demo"})]\n'
         f"deployment.apps/api restarted (restartedAt={restarted_at}); new revision 3",
         "k8s:restart_deployment:demo/api",
         structured={"restarted_at": restarted_at, "revision": 3},
         duration_ms=380,
+        total_lines=1,
+        shown_lines=1,
     )
     b.add(
         EventType.RUN_PHASE_CHANGED,

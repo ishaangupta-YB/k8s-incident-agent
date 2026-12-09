@@ -41,7 +41,7 @@ parsed into the model for `type` (`PAYLOAD_MODELS`).
 | Event | idem_key |
 |---|---|
 | `tool.requested` | `tool_call_id` |
-| `tool.started` | `tool_calls[id]`: `status = running`, `executed_tool = tool`, `executed_args = args`, `idem_key`, `attempts = attempt`. Add the id to `inflight_tool_call_ids` if absent. **If `mutating`:** if no `MutationRecord` with this `tool_call_id` exists, append `MutationRecord(tool_call_id, tool, args, idem_key, target = target_before.target (else dry_run.targets[0]), approval_id, approved_by = "operator:<decision.operator>" from the matching decided approval (null when there is none), status = started, started_seq = seq, inverse = payload.inverse, verify_criterion = payload.verify_criterion)`. Set `last_mutation_seq = seq`. |
+| `tool.started` | `<tool idem key>#<attempt>` (`ids.tool_started_event_key`, events.py convention 6) |
 | `tool.completed`, `tool.failed` | `<run_id>:<step>:<tool_call_id>` |
 | `approval.requested`, `approval.decided` | `approval_id` (a second decision is `DuplicateEvent`, then 409) |
 | everything else | null |
@@ -118,7 +118,7 @@ Every event sets `seq = event.seq` and `updated_at = event.ts`. Rows below say w
 | `LOOP_NUDGE` | `[guard seq {seq}] loop detected ({reason}, {count}x {tool}). Do not repeat this call. Try a different hypothesis or conclude.` | `loop.detected(nudge)` |
 | `COMPACTION_SUMMARY` | `[summary of earlier steps, seq {seq}]\n{summary}` | `context.compacted` |
 
-`seq` is always the seq of the event being folded. Successful tool results use
+`seq` is the seq of the event being folded, with one exception: `OPERATOR_MESSAGE` and `OPERATOR_ANSWER` use the `operator.message` event's own seq, because the context builder renders them before the `llm.called` that delivers them exists (P2 decision on lane A request 2; ADR-016 needs history to equal what the model saw). Successful tool results use
 `TOOL_RESULT_WRAPPER` from `app/contracts/tools.py` instead.
 
 ### Tool results in history
