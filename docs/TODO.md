@@ -46,17 +46,17 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P1 lane B tools
 
-- [ ] tools/defs.py all tools with schemas and tiers
-- [ ] tools/registry.py truncation, provenance, dry_run, inverse
-- [ ] SimCluster with bad_deploy_oom, bad_config, redis_zero, image_pull, log_injection, flaky_tools
-- [ ] policy.py per SCOPE section 10
-- [ ] verify.py three criteria with polling
-- [ ] redact.py
-- [ ] kind backend stub
-- [ ] Policy table tests incl. uncalibrated downgrade and edited args
-- [ ] Sim fault tests (right fix passes verify, wrong fix fails)
-- [ ] test_truncation_handle, test_redaction, test_notfound_relists
-- [ ] Handoff note
+- [x] tools/defs.py all tools with schemas and tiers
+- [x] tools/registry.py truncation, provenance, dry_run, inverse
+- [x] SimCluster with bad_deploy_oom, bad_config, redis_zero, image_pull, log_injection, flaky_tools
+- [x] policy.py per SCOPE section 10
+- [x] verify.py three criteria with polling
+- [x] redact.py
+- [x] kind backend stub
+- [x] Policy table tests incl. uncalibrated downgrade and edited args
+- [x] Sim fault tests (right fix passes verify, wrong fix fails)
+- [x] test_truncation_handle, test_redaction, test_notfound_relists
+- [x] Handoff note
 
 ## P1 lane C llm
 

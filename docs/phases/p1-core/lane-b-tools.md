@@ -116,3 +116,5 @@ ticked. The handoff is appended below.
 ## Handoff
 
 (Lane B appends the PHASES template here.)
+
+Lane B handoff: see `HANDOFF-lane-b.md` in this folder.
