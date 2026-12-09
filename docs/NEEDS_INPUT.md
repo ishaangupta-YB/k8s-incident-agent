@@ -166,4 +166,9 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   build sandbox) and a `metrics.k8s.io` read rule. Decide whether P4 adds it (`make up`
   optional step) or the kind tier stays without memory metrics. OOMs stay visible through
   `list_pods` (OOMKilled, exit 137) and events.
+- [x] **F8. Publish the `v0.1-core` tag.** The session proxy cut off the tag push at the end of
+  P3. **RESOLVED 2026-12-09: the author pushed the annotated tag from a local clone;
+  `git ls-remote --tags origin` shows `v0.1-core` -> `c8d4ce6478b8021c545e34eed332e3cb9c4118e0`,
+  peeled to `e4b5e14e0ef40f6b482857d27e12f76943a81142` (the P3 merge on `main`). Do not
+  recreate or move it.**
 

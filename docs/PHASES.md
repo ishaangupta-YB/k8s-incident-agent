@@ -464,7 +464,9 @@ Done:
   `uv sync`, `make test` (530), `make lint`, `REPLAY=1 make sim` and `make demo` (resolved),
   `make up` (43 s from nothing), `make verify-rbac`, `make kind` and `make chaos-bad-deploy`
   (resolved live, $0.002).
-- Task 9: tag `v0.1-core` on the commit that closes P3 (kind is green, so not sim-only).
+- Task 9: tag `v0.1-core` (kind is green, so not sim-only). Published 2026-12-09: annotated tag
+  object `c8d4ce6` on the merge commit `e4b5e14` on `main`. The session proxy refused the tag
+  push, so the author created and pushed it from a local clone (NEEDS_INPUT F8).
 
 Stubbed or faked: no metrics-server on kind, so `memory_usage_mb` says it is unavailable and
 `restart_count` and `ready_replicas` are point-in-time values (NEEDS_INPUT F7). No kind replay
