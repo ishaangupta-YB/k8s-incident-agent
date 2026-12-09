@@ -37,6 +37,9 @@ done and tested.
 | 11 | Live agent runs on kind (Mercury, Decide, Review mode, every proposal approved by a scratch driver). The first chaos run exposed a bug in my alert loop (an empty `run_id` shifted the `read` fields), fixed with an explicit delimiter. Then all four faults resolved: see the table in the PHASES P3 handoff. In bad-config the agent rolled back only the config change and kept the good 1.4.3 image; in redis-zero it traced the api alert to redis and scaled redis; the injection line was flagged by Decide (p=0.95) and ignored. Server log: no errors, no secrets. | PHASES P3 handoff |
 | 12 | Docs: README quickstart, `.env.example` (F2), ADR-021, architecture "Kind tier", contracts and testing references, NEEDS_INPUT F2 and F4 resolved, F6 and F7 added, TODO, PHASES P3 handoff. | this commit |
 
+| 13 | Fresh-clone check in a temp directory, with the cluster deleted first, following the README in order: `uv sync`, `make test` (530), `make lint`, `REPLAY=1 make sim` plus `make demo` (resolved), `make up` (43 s), `make verify-rbac`, `make kind` plus `make chaos-bad-deploy` (resolved live, $0.002). Nothing needed fixing. | PHASES P3 handoff |
+| 14 | Tagged `v0.1-core`, merged the branch into `main` with `--no-ff` and pushed (pre-approved by the author). | git |
+
 ## Decisions the author owns
 
 - F6: keep the Role without `deployments/scale`, or grant it.
@@ -45,5 +48,6 @@ done and tested.
 
 ## Live spend
 
-Four kind runs on Mercury: $0.020 in total ($0.009, $0.003, $0.005, $0.004). No Bedrock calls in
+Five kind runs on Mercury: $0.022 in total ($0.009, $0.003, $0.005, $0.004, and $0.002 in the
+fresh-clone check). No Bedrock calls in
 this part of the session.

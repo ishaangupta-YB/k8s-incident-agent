@@ -108,8 +108,8 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 - [x] kind backend with server dry-run
 - [x] `make verify-rbac`
 - [x] README quickstart
-- [ ] Fresh-clone check
-- [ ] Tag `v0.1-core`
+- [x] Fresh-clone check
+- [x] Tag `v0.1-core`
 
 ## P4 extras
 

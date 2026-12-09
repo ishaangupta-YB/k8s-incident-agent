@@ -460,6 +460,11 @@ Done:
 
 - `make verify-rbac`: the 43-row `auth can-i` matrix and a real `rollout undo` as the agent
   both pass.
+- Task 8, fresh clone (temp directory, cluster deleted first, README followed in order):
+  `uv sync`, `make test` (530), `make lint`, `REPLAY=1 make sim` and `make demo` (resolved),
+  `make up` (43 s from nothing), `make verify-rbac`, `make kind` and `make chaos-bad-deploy`
+  (resolved live, $0.002).
+- Task 9: tag `v0.1-core` on the commit that closes P3 (kind is green, so not sim-only).
 
 Stubbed or faked: no metrics-server on kind, so `memory_usage_mb` says it is unavailable and
 `restart_count` and `ready_replicas` are point-in-time values (NEEDS_INPUT F7). No kind replay
