@@ -307,7 +307,7 @@ The ServiceAccount lives in its own namespace with no rights there, and the kube
 bound token (24 h, `make kubeconfig` renews it). Kind has no metrics-server, so `error_rate` is
 read from the access log of ready pods (`kind_metrics.py`), `restart_count` and
 `ready_replicas` are point-in-time values from the API, and `memory_usage_mb` says it is
-unavailable. `check` passes only once `status.observedGeneration` matches the generation, so a
+unavailable (superseded by ADR-022: `make up` now installs metrics-server). `check` passes only once `status.observedGeneration` matches the generation, so a
 verify right after a patch cannot pass on the old ReplicaSet. `kind/cluster.yaml` carries two
 host patches that the cloud sandbox needed (cgroup v1: `failCgroupV1: false`; no
 `CAP_SYS_RESOURCE`: containerd `restrict_oom_score_adj`); both are harmless elsewhere.
@@ -315,3 +315,49 @@ host patches that the cloud sandbox needed (cgroup v1: `failCgroupV1: false`; no
 not needed. A concurrent spec change between read and patch fails the action as `stale`. A
 deployment with no access log reports an error rate of 0 with zero requests (the verify message
 says how many requests it saw).
+
+## ADR-022: metrics-server on kind feeds `memory_usage_mb`; install it in two stages
+
+**Status:** accepted (2026-12-09). Resolves NEEDS_INPUT F7 (the author asked for
+metrics-server "wherever it's needed") and keeps F6's narrow Role. **Context:** Without
+metrics-server, `get_metrics(memory_usage_mb)` on kind answered "not available", so the kind
+tier could not show memory the way the sim does. **Decision:**
+- `kind/metrics-server/` vendors the upstream v0.9.1 release manifest unchanged (URL and sha256
+  in its `kustomization.yaml`). A kustomize patch adds `--kubelet-insecure-tls`, because kind
+  kubelets serve self-signed certificates. This setting is for local clusters only. `make up`
+  loads the image like the others and installs it. `METRICS_SERVER=0` skips it.
+- The agent Role gains one read rule: `metrics.k8s.io` `pods`, `get` and `list`, in `demo`
+  only. There are no node metrics and no other namespace. `make verify-rbac` checks both
+  denials. It also makes one real metrics read as the agent.
+- `KindBackend` reads `GET /apis/metrics.k8s.io/v1beta1/namespaces/<ns>/pods?labelSelector=`
+  with `kubectl get --raw` (argv, invariant 6). A raw path skips kubectl's discovery cache,
+  and RBAC still sees `list pods.metrics.k8s.io`. The value is the mean MiB over the
+  deployment's sampled pods, as in the sim (`sim_metrics.py`). The output also lists every
+  pod: its MiB, or `no sample`. A pod that is OOMKilled faster than the 15 s scrape never
+  gets a sample, and averaging only the healthy pods without saying so would mislead the
+  model. Errors map as follows:
+  - NotFound (no metrics API): "not available", naming `METRICS_SERVER`.
+  - Forbidden: "not available", pointing at `make verify-rbac`.
+  - ServiceUnavailable: a transient `ToolError`, which the loop may retry.
+- Install order. `scripts/kind-up.sh` applies everything except the APIService first. It
+  registers `v1beta1.metrics.k8s.io` only once the metrics-server EndpointSlice is ready,
+  plus a short settle for kube-proxy.
+
+**Why the install order matters:** On a fresh cluster, the APIService was created in the
+same apply as its Service. The API server dialled the Service IP before kube-proxy had
+programmed it. That connection had no DNAT (conntrack showed the reply source as the Service
+IP itself), so it left the node by the default route. The build sandbox's egress proxy
+answered it with 403. The API server keeps that HTTP/2 connection open, so
+`FailedDiscoveryCheck ... 403` never cleared. Restarting metrics-server did not help;
+restarting the API server did. metrics-server's own request log showed that the discovery
+probes never reached it.
+
+On a laptop without such a proxy, the same race fails differently and would usually recover.
+The two-stage install removes the race everywhere. Stripping proxy variables from
+`kind create cluster` was tried first and did not help: the API server never had proxy
+variables, and the node gets them from the Docker client configuration.
+
+**Consequences:** `make up` takes about 30 s longer. `memory_usage_mb` works on kind. A
+crash-looping pod shows as `no sample`, so OOMs are still diagnosed from `list_pods`, and the
+memory output says so. The kind tier still has no metric history (one current value).
+

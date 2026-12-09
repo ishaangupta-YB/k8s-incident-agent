@@ -81,6 +81,12 @@ def memory_limits(obj: Obj) -> dict[str, str]:
     return out
 
 
+def selector(dep: Obj) -> str | None:
+    """The deployment's ``matchLabels`` as a label selector: ``app=api``."""
+    labels = ((dep.get("spec") or {}).get("selector") or {}).get("matchLabels") or {}
+    return ",".join(f"{k}={v}" for k, v in sorted(labels.items())) or None
+
+
 def owned_replica_sets(dep: Obj, rss: list[Obj]) -> list[Obj]:
     uid = meta(dep).get("uid")
     out = [

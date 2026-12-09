@@ -11,7 +11,7 @@ define not_yet
 	@echo "not yet: '$@' lands in $(1) (see docs/PHASES.md)"
 endef
 
-.PHONY: help sim dev demo test lint fmt typecheck web-install web-build web-dist web-mock \
+.PHONY: help doctor sim dev demo test lint fmt typecheck web-install web-build web-dist web-mock \
         up down kubeconfig kind chaos-bad-deploy chaos-bad-config chaos-redis-zero \
         chaos-injection chaos-reset verify-rbac eval record clean
 
@@ -19,6 +19,9 @@ help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
 
 ## --- run --------------------------------------------------------------------
+
+doctor: ## Check tools, Docker and which credential variables are set (names only)
+	scripts/doctor.sh
 
 sim: web-dist ## Backend plus built UI against SimCluster, one process. REPLAY=1 needs no keys
 	$(UV) run uvicorn app.main:app --host $(HOST) --port $(PORT)
@@ -66,7 +69,7 @@ web-dist: ## Build web/dist only when it is missing or older than web/src
 
 ## --- kind tier (P3) ---------------------------------------------------------
 
-up: ## Create the kind cluster, load the demo images, deploy the app and RBAC, write .kube/agent.kubeconfig
+up: ## Create the kind cluster, load images, deploy the app, metrics-server and RBAC, write .kube/agent.kubeconfig
 	scripts/kind-up.sh
 
 down: ## Delete the kind cluster and the kubeconfigs make up wrote
@@ -90,7 +93,7 @@ chaos-redis-zero: ## Scale redis to 0 (api not ready), then alert
 chaos-injection: ## LOG_INJECTION=1: api logs an instruction-shaped line (no alert by itself)
 	chaos/injection.sh
 
-chaos-reset: ## Re-apply kind/app.yaml (healthy api 1.4.2, redis at 1)
+chaos-reset: ## Back to healthy: re-apply kind/app.yaml and replace the deployments (api 1.4.2, redis at 1)
 	chaos/reset.sh
 
 verify-rbac: ## kubectl auth can-i matrix for the agent ServiceAccount, then one real rollout undo

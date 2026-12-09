@@ -464,10 +464,13 @@ Done:
   `uv sync`, `make test` (530), `make lint`, `REPLAY=1 make sim` and `make demo` (resolved),
   `make up` (43 s from nothing), `make verify-rbac`, `make kind` and `make chaos-bad-deploy`
   (resolved live, $0.002).
-- Task 9: tag `v0.1-core` on the commit that closes P3 (kind is green, so not sim-only).
+- Task 9: tag `v0.1-core` (kind is green, so not sim-only). Published 2026-12-09: annotated tag
+  object `c8d4ce6` on the merge commit `e4b5e14` on `main`. The session proxy refused the tag
+  push, so the author created and pushed it from a local clone (NEEDS_INPUT F8).
 
 Stubbed or faked: no metrics-server on kind, so `memory_usage_mb` says it is unavailable and
-`restart_count` and `ready_replicas` are point-in-time values (NEEDS_INPUT F7). No kind replay
+`restart_count` and `ready_replicas` are point-in-time values (NEEDS_INPUT F7; metrics-server
+was added after P3, see the follow-up below). No kind replay
 fixture (replay stays on the sim). Faults on kind come from `make chaos-*`, so
 `POST /api/sim/faults` still answers 409 there.
 
@@ -475,7 +478,8 @@ Contract change requests: none. A3 (`DryRun.expected`) is closed as not needed (
 NEEDS_INPUT F4).
 
 Known issues:
-- The Role omits `deployments/scale`, which task 2 listed (NEEDS_INPUT F6).
+- The Role omits `deployments/scale`, which task 2 listed (NEEDS_INPUT F6; the author kept it
+  narrow).
 - `kind/cluster.yaml` carries two host patches that this sandbox needed (cgroup v1, no
   `CAP_SYS_RESOURCE`); they are harmless on Docker Desktop and cgroup v2 hosts.
 - With Docker's containerd image store, `kind load docker-image` fails on multi-arch images,
@@ -485,6 +489,40 @@ Known issues:
 
 How to verify: `make test` (530, no cluster or credentials), `make lint`, then
 `make up && make verify-rbac`, `make kind`, and `make chaos-bad-deploy` in a second terminal.
+
+### Post-P3 follow-up (2026-12-09, on `main` after `v0.1-core`)
+
+Done:
+- The `v0.1-core` tag is published (NEEDS_INPUT F8).
+- F6: the Role stays narrow, as the author chose.
+- F7, metrics-server on kind (ADR-022):
+  - `make up` installs v0.9.1 from `kind/metrics-server/`.
+  - The Role reads pod metrics in `demo`.
+  - `memory_usage_mb` reports the mean MiB over sampled pods, plus each pod's value or
+    `no sample`.
+  - `make verify-rbac` now has 47 rows plus one real metrics read.
+- `make up` registers the metrics APIService only after its Service is routable. Without
+  this, a fresh cluster kept `FailedDiscoveryCheck 403` until the API server restarted; the
+  root cause is in ADR-022.
+- `make chaos-reset` now replaces the Deployments after applying. Before, `kubectl apply`
+  kept the `ALLOC_MB=256` that bad-deploy had added, so the "healthy" 1.4.2 pods were
+  OOMKilled too. All four faults were checked, each followed by a reset.
+- Mac (Apple Silicon) readiness:
+  - `make doctor` checks prerequisites, and credential variable names only.
+  - `sha256sum` and `base64 -d` are replaced with python3, and `datetime.UTC` with
+    `timezone.utc`, so the scripts run on macOS's Python 3.9.
+  - Every script passes `bash -n` under bash 3.2.
+  - `docs/LOCAL_SETUP.md` is the step-by-step runbook, with inputs and expected outputs.
+- Live check: a fresh `make up`, then `make verify-rbac`. Then `make kind` with
+  `make chaos-bad-deploy`: Mercury had no key in that shell, so the run failed over to
+  Bedrock, called `memory_usage_mb`, and resolved with `rollout_undo`.
+
+Stubbed or faked: still no metric history on kind (one current value per call).
+
+Contract change requests: none.
+
+How to verify: `make test` (536), `make lint`, `make doctor`, then
+`make down && make up && make verify-rbac`.
 
 ---
 

@@ -308,7 +308,7 @@ No raw shell. `kubectl` runs through an argv list, never `shell=True`.
 | `get_events(ns, name?)` | READ | allowlist | n/a |
 | `rollout_history(ns, name)` | READ | allowlist | n/a |
 | `get_logs(ns, pod, tail<=200, previous?)` | READ, untrusted output | truncated at the boundary, provenance wrapper | n/a |
-| `get_metrics(ns, name, metric)` | READ | sim series; on kind, restart counts and readiness | n/a |
+| `get_metrics(ns, name, metric)` | READ | sim series; on kind, current restart counts, readiness and memory (metrics-server), error rate from access logs | n/a |
 | `fetch_blob(handle)` | READ | run-scoped | n/a |
 | `update_plan(hypotheses)` | INTERNAL | schema-validated | n/a |
 | `request_operator_input(question)` | INTERNAL | moves run to `waiting_input` | n/a |
@@ -343,7 +343,7 @@ Every `tool_use` gets a matching `tool_result` in the next turn. A denial, rejec
 
 ### Kubernetes RBAC
 
-The kind backend runs as a dedicated ServiceAccount through its own kubeconfig context. It can read pods, logs, events, deployments and replicasets in the demo namespace and patch deployments there. It has no access to other namespaces. `make verify-rbac` prints a `kubectl auth can-i` matrix and performs one real `rollout undo`. RBAC is the hard boundary if the code policy fails.
+The kind backend runs as a dedicated ServiceAccount through its own kubeconfig context. It can read pods, logs, events, deployments, replicasets and pod metrics (`metrics.k8s.io`) in the demo namespace and patch deployments there. It has no access to other namespaces, node metrics or the scale subresource (ADR-021, ADR-022). `make verify-rbac` prints a `kubectl auth can-i` matrix, reads pod metrics once and performs one real `rollout undo`. RBAC is the hard boundary if the code policy fails.
 
 ---
 

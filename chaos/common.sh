@@ -24,7 +24,9 @@ post_alert() {
     return 0
   fi
   local fp body out result run_id until_s i
-  fp=$(printf '%s|%s|%s' "$name" "$NS" api | sha256sum | cut -c1-16)
+  # python3, not sha256sum: macOS has shasum but no sha256sum
+  fp=$(printf '%s|%s|%s' "$name" "$NS" api \
+    | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])')
   body=$(python3 -c 'import json,sys
 n,sev,summ,fp,ns=sys.argv[1:]
 labels={"alertname":n,"namespace":ns,"deployment":"api","severity":sev}
@@ -43,7 +45,7 @@ print(json.dumps({"version":"4","status":"firing","receiver":"incident-agent","a
     echo "alert $name: debouncing until $until_s"
     sleep "$(python3 -c 'import sys,datetime as d
 u=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00"))
-print(max(1, min(60, int((u-d.datetime.now(d.UTC)).total_seconds())+1)))' "$until_s")"
+print(max(1, min(60, int((u-d.datetime.now(d.timezone.utc)).total_seconds())+1)))' "$until_s")"
   done
   echo "alert $name: still debouncing after 20 posts" >&2
   return 1

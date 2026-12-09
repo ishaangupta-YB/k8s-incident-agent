@@ -109,7 +109,18 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 - [x] `make verify-rbac`
 - [x] README quickstart
 - [x] Fresh-clone check
-- [x] Tag `v0.1-core`
+- [x] Tag `v0.1-core` (published by the author, NEEDS_INPUT F8)
+
+## Post-P3 follow-ups
+
+- [x] F6: keep the kind Role narrow (no `deployments/scale`)
+- [x] F7: metrics-server on kind, `memory_usage_mb` from `metrics.k8s.io` (ADR-022)
+- [x] `make verify-rbac` covers pod metrics (allowed in `demo`; node metrics and other
+  namespaces denied)
+- [x] `make chaos-reset` really restores the healthy app (replaces the Deployments)
+- [x] Mac portability: no `sha256sum`/`base64 -d`, Python 3.9 and bash 3.2 safe scripts
+- [x] `make doctor` prerequisite check
+- [x] `docs/LOCAL_SETUP.md`: macOS setup and manual test runbook
 
 ## P4 extras
 

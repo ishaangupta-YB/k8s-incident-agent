@@ -38,7 +38,7 @@ done and tested.
 | 12 | Docs: README quickstart, `.env.example` (F2), ADR-021, architecture "Kind tier", contracts and testing references, NEEDS_INPUT F2 and F4 resolved, F6 and F7 added, TODO, PHASES P3 handoff. | this commit |
 
 | 13 | Fresh-clone check in a temp directory, with the cluster deleted first, following the README in order: `uv sync`, `make test` (530), `make lint`, `REPLAY=1 make sim` plus `make demo` (resolved), `make up` (43 s), `make verify-rbac`, `make kind` plus `make chaos-bad-deploy` (resolved live, $0.002). Nothing needed fixing. | PHASES P3 handoff |
-| 14 | Tagged `v0.1-core`, merged the branch into `main` with `--no-ff` and pushed (pre-approved by the author). | git |
+| 14 | Merged the branch into `main` with `--no-ff` (`e4b5e14`) and pushed it (pre-approved by the author). Tagged `v0.1-core` locally, but the session proxy cut off the tag push ("unexpected disconnect"), so the tag was not published from here. The author then created and pushed the annotated tag from a local clone (`c8d4ce6` on `e4b5e14`), and this checkout's local tag was replaced by the published one. | git, NEEDS_INPUT F8 |
 
 ## Decisions the author owns
 

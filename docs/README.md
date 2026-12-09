@@ -8,6 +8,7 @@ Start here. Each file has one job. Link to a file rather than copying from it.
 | `SCOPE.md` | Product and technical spec: what to build and why | author; code and spec change together |
 | `PHASES.md` | Build plan per phase and lane; lane handoffs are appended at the end of P1 | author; lanes append handoffs |
 | `TODO.md` | Checklist; ticked as items land | every session |
+| `LOCAL_SETUP.md` | Runbook: set up and test on a Mac (Apple Silicon) or Linux, with inputs and expected outputs per tier | any session that changes setup, make targets or demo behaviour |
 | `PROMPTS.md` | Prompts and steer lines for each session | author |
 | `decisions.md` | ADRs: one paragraph per decision, append-only | whoever makes the decision |
 | `NEEDS_INPUT.md` | Questions and credentials waiting on the author | any session that is blocked on the author |

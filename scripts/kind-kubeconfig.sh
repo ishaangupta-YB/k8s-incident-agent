@@ -13,7 +13,8 @@ server=$(kadmin config view --minify --raw -o jsonpath='{.clusters[0].cluster.se
 ca_file=$(mktemp)
 trap 'rm -f "$ca_file"' EXIT
 kadmin config view --minify --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' \
-  | base64 -d > "$ca_file"
+  | python3 -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' \
+  > "$ca_file"  # python3: base64 flags differ between GNU and macOS
 token=$(kadmin -n incident-agent create token incident-agent --duration="${TOKEN_TTL:-24h}")
 
 rm -f "$AGENT_KUBECONFIG"
