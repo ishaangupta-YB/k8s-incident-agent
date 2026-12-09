@@ -6,7 +6,7 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 - [ ] Tools installed: uv, Python 3.12, Node 20+, Docker (6 GB), kind, kubectl, AWS CLI, Claude Code
 - [ ] `cleanupPeriodDays: 90` in `~/.claude/settings.json`
-- [ ] Bedrock Sonnet 5.5 profile call works; Haiku 5.5 profile ID found and called
+- [x] Bedrock profile calls work: Sonnet 4.6 and Haiku 4.5 are the defaults (5.5 is AccessDenied on this account; ADR-020, `scripts/bedrock_check.py`)
 - [ ] Mercury 3 tool-call request saved to `tests/fixtures/live/`
 - [ ] Mercury Decide four-type request saved to `tests/fixtures/live/`
 - [ ] kind create and delete timed

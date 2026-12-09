@@ -22,7 +22,8 @@ Shared file changes needed (Makefile, pyproject): none open. `.env.example` shou
 verified Haiku profile ID. This session could not read the file (old deny rule; narrowed in
 `.claude/settings.json` for the next session).
 Known issues: Bedrock answered 403 PermissionDenied during `make record` (no working AWS
-credentials yet; see NEEDS_INPUT C1). Decide timed out once during the recording and
+credentials yet; see NEEDS_INPUT C1); resolved on 2026-12-09 once credentials were set, with the
+fallback moved to Sonnet 4.6 and Haiku 4.5 (NEEDS_INPUT F1, ADR-020). Decide timed out once during the recording and
 the chain failed over correctly. Debounce windows are in memory and reopen on restart. The demo
 script picks `to_revision` as the highest revision whose image differs from the bad image, which is right
 for the sim but not a general strategy. Tags `p0-contracts` and `p1-start`: the proxy refused tag pushes from

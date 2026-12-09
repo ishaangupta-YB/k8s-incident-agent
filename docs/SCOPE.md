@@ -353,9 +353,9 @@ The kind backend runs as a dedicated ServiceAccount through its own kubeconfig c
 
 | Role | Job | Primary | Fallback |
 |---|---|---|---|
-| Planner | The agent loop with tool calling | Mercury 3, `reasoning_effort=medium` | Claude Sonnet 5.5 on Bedrock |
-| Summarizer | Compaction, quarantine summaries of logs, final report polish | Mercury 3, `reasoning_effort=instant` | Claude Haiku 5.5 on Bedrock |
-| Judge | Typed decisions with probabilities | Mercury Decide | Claude Haiku 5.5 with a forced structured tool, marked uncalibrated |
+| Planner | The agent loop with tool calling | Mercury 3, `reasoning_effort=medium` | Claude Sonnet 4.6 on Bedrock, adaptive thinking |
+| Summarizer | Compaction, quarantine summaries of logs, final report polish | Mercury 3, `reasoning_effort=instant` | Claude Haiku 4.5 on Bedrock |
+| Judge | Typed decisions with probabilities | Mercury Decide | Claude Haiku 4.5 with a forced structured tool, marked uncalibrated |
 
 ### What the judge decides
 
@@ -375,15 +375,15 @@ Self-reported LLM confidence is weak. A separate classifier's probability is a b
 
 ```
 LLM_MODE=live                # live | replay | record
-PLANNER_CHAIN=mercury:mercury-3@medium,bedrock:global.anthropic.claude-sonnet-5-5
-SUMMARIZER_CHAIN=mercury:mercury-3@instant,bedrock:<verified haiku 5.5 profile id>
-JUDGE_CHAIN=decide:mercury-decide,bedrock:<verified haiku 5.5 profile id>
+PLANNER_CHAIN=mercury:mercury-3@medium,bedrock:global.anthropic.claude-sonnet-4-6
+SUMMARIZER_CHAIN=mercury:mercury-3@instant,bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0
+JUDGE_CHAIN=decide:mercury-decide,bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0
 INCEPTION_API_KEY=
 AWS_REGION=us-east-1
 AWS_PROFILE=                 # or instance role
 ```
 
-Bedrock Sonnet 5.5 runs only through inference profiles (`global.` or `us.` prefixes). Verify the Haiku 5.5 profile ID with `aws bedrock list-inference-profiles` in Phase 0 before writing it into `.env.example`.
+Bedrock Claude runs only through inference profiles (`global.` or `us.` prefixes). The fallback models were Sonnet 5.5 and Haiku 5.5 until the live check on 2026-12-09 showed that this account can invoke only Haiku 4.5, Sonnet 4.6, Opus 4.6 and Opus 4.5 (ADR-020). `scripts/bedrock_check.py` re-checks access.
 
 ### Canonical message format
 
@@ -564,8 +564,7 @@ Each row names the handling and the test or eval that proves it.
 
 | Item | How |
 |---|---|
-| Bedrock Haiku 5.5 inference profile ID and region access | `aws bedrock list-inference-profiles --region us-east-1`, then one Converse call |
-| Sonnet 5.5 profile access in your account | one call to `global.anthropic.claude-sonnet-5-5` |
+| Bedrock profile IDs and region access | `uv run python scripts/bedrock_check.py` (lists access, then calls the adapter). Done 2026-12-09: Haiku 4.5, Sonnet 4.6, Opus 4.6, Opus 4.5 work; 5.x is AccessDenied (ADR-020) |
 | Mercury 3 tool calling and usage shape | one live tool-call request; save it as a replay fixture |
 | Mercury Decide request and response shape | one live request with all four types; save as fixture |
 | RBAC verbs for `rollout undo` | `make verify-rbac` |

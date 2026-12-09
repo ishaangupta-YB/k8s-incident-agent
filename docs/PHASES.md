@@ -50,11 +50,13 @@ aws bedrock list-inference-profiles --region us-east-1 \
   --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'claude')].inferenceProfileId"
 
 aws bedrock-runtime converse --region us-east-1 \
-  --model-id global.anthropic.claude-sonnet-5-5 \
+  --model-id global.anthropic.claude-sonnet-4-6 \
   --messages '[{"role":"user","content":[{"text":"Reply with one word: ok"}]}]'
 ```
 
-Repeat the converse call with the Haiku 5.5 profile ID you found. Write both IDs down.
+Repeat the converse call with `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Without the AWS
+CLI, `uv run python scripts/bedrock_check.py` does the same and then calls the adapter. (The
+5.5 IDs planned here first answer AccessDenied on this account; see ADR-020.)
 
 ```bash
 curl https://api.inceptionlabs.ai/v1/chat/completions \
@@ -410,7 +412,8 @@ Shared file changes needed (Makefile, pyproject): none open. `.env.example` shou
 verified Haiku profile ID. This session could not read the file (old deny rule; narrowed in
 `.claude/settings.json` for the next session).
 Known issues: Bedrock answered 403 PermissionDenied during `make record` (no working AWS
-credentials yet; see NEEDS_INPUT C1). Decide timed out once during the recording and
+credentials yet; see NEEDS_INPUT C1); resolved on 2026-12-09 once credentials were set, with the
+fallback moved to Sonnet 4.6 and Haiku 4.5 (NEEDS_INPUT F1, ADR-020). Decide timed out once during the recording and
 the chain failed over correctly. Debounce windows are in memory and reopen on restart. The demo
 script picks `to_revision` as the highest revision whose image differs from the bad image, which is right
 for the sim but not a general strategy. Tags `p0-contracts` and `p1-start`: the proxy refused tag pushes from
@@ -435,6 +438,17 @@ Tasks:
 9. Tag `v0.1-core`. If kind is not green, tag sim-only and move kind to P4.
 
 Commits: `feat(k8s): demo app, kind manifests, RBAC and chaos scripts`, `feat(k8s): kind backend with server dry-run`, `docs: quickstart and time log`.
+
+### P3 progress (2026-12-09)
+
+Done before the kind tasks: Bedrock fallback enabled (NEEDS_INPUT F1, ADR-020). Default
+profiles are Sonnet 4.6 (planner) and Haiku 4.5 (summarizer, judge). The adapter shapes each
+request from `app/llm/bedrock_models.py`. Live fixtures are recorded, `scripts/bedrock_check.py`
+re-checks access, and `.env.example` chains are fixed. A Bedrock-only run and a forced Mercury
+outage both resolved. Not started: tasks 1 to 9 above. Contract change requests: none. Known
+issues: Bedrock costs about 40 times Mercury per run (NEEDS_INPUT F5); Opus 4.5 retires
+2027-01-22; Bedrock prices are list prices (D6). How to verify: `make test` (468, no credentials
+needed), `make lint`, and with AWS credentials `uv run python scripts/bedrock_check.py`.
 
 ---
 
