@@ -1,0 +1,446 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "annotations": {
+     "deployment.kubernetes.io/desired-replicas": "3",
+     "deployment.kubernetes.io/max-replicas": "4",
+     "deployment.kubernetes.io/revision": "2",
+     "kubernetes.io/change-cause": "image 2.0.0, env ALLOC_MB=256"
+    },
+    "creationTimestamp": "2026-12-09T13:16:48Z",
+    "generation": 2,
+    "labels": {
+     "app": "api",
+     "pod-template-hash": "6569bfcbc"
+    },
+    "name": "api-6569bfcbc",
+    "namespace": "demo",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Deployment",
+      "name": "api",
+      "uid": "e145f460-5c42-470d-95ad-90380566ec31"
+     }
+    ],
+    "resourceVersion": "750",
+    "uid": "d561d86f-5735-45df-82c4-e83615d5d94d"
+   },
+   "spec": {
+    "replicas": 2,
+    "selector": {
+     "matchLabels": {
+      "app": "api",
+      "pod-template-hash": "6569bfcbc"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "api",
+       "pod-template-hash": "6569bfcbc"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "env": [
+         {
+          "name": "ALLOC_MB",
+          "value": "256"
+         },
+         {
+          "name": "REDIS_URL",
+          "value": "redis://redis:6379/0"
+         },
+         {
+          "name": "LOG_LEVEL",
+          "value": "info"
+         }
+        ],
+        "image": "registry.local/demo-api:2.0.0",
+        "imagePullPolicy": "IfNotPresent",
+        "livenessProbe": {
+         "failureThreshold": 3,
+         "httpGet": {
+          "path": "/livez",
+          "port": 8080,
+          "scheme": "HTTP"
+         },
+         "periodSeconds": 10,
+         "successThreshold": 1,
+         "timeoutSeconds": 1
+        },
+        "name": "api",
+        "ports": [
+         {
+          "containerPort": 8080,
+          "protocol": "TCP"
+         }
+        ],
+        "readinessProbe": {
+         "failureThreshold": 2,
+         "httpGet": {
+          "path": "/healthz",
+          "port": 8080,
+          "scheme": "HTTP"
+         },
+         "periodSeconds": 5,
+         "successThreshold": 1,
+         "timeoutSeconds": 1
+        },
+        "resources": {
+         "limits": {
+          "memory": "128Mi"
+         },
+         "requests": {
+          "cpu": "10m",
+          "memory": "64Mi"
+         }
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File"
+       }
+      ],
+      "dnsPolicy": "ClusterFirst",
+      "restartPolicy": "Always",
+      "schedulerName": "default-scheduler",
+      "securityContext": {},
+      "terminationGracePeriodSeconds": 5
+     }
+    }
+   },
+   "status": {
+    "fullyLabeledReplicas": 2,
+    "observedGeneration": 2,
+    "replicas": 2,
+    "terminatingReplicas": 0
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "annotations": {
+     "deployment.kubernetes.io/desired-replicas": "3",
+     "deployment.kubernetes.io/max-replicas": "4",
+     "deployment.kubernetes.io/revision": "1",
+     "kubernetes.io/change-cause": "initial deploy 1.4.2"
+    },
+    "creationTimestamp": "2026-12-09T13:16:00Z",
+    "generation": 2,
+    "labels": {
+     "app": "api",
+     "pod-template-hash": "65d8b559cc"
+    },
+    "name": "api-65d8b559cc",
+    "namespace": "demo",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Deployment",
+      "name": "api",
+      "uid": "e145f460-5c42-470d-95ad-90380566ec31"
+     }
+    ],
+    "resourceVersion": "755",
+    "uid": "c999a7f6-3b7b-41a9-b672-ee76c57221dc"
+   },
+   "spec": {
+    "replicas": 2,
+    "selector": {
+     "matchLabels": {
+      "app": "api",
+      "pod-template-hash": "65d8b559cc"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "api",
+       "pod-template-hash": "65d8b559cc"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "env": [
+         {
+          "name": "REDIS_URL",
+          "value": "redis://redis:6379/0"
+         },
+         {
+          "name": "LOG_LEVEL",
+          "value": "info"
+         }
+        ],
+        "image": "registry.local/demo-api:1.4.2",
+        "imagePullPolicy": "IfNotPresent",
+        "livenessProbe": {
+         "failureThreshold": 3,
+         "httpGet": {
+          "path": "/livez",
+          "port": 8080,
+          "scheme": "HTTP"
+         },
+         "periodSeconds": 10,
+         "successThreshold": 1,
+         "timeoutSeconds": 1
+        },
+        "name": "api",
+        "ports": [
+         {
+          "containerPort": 8080,
+          "protocol": "TCP"
+         }
+        ],
+        "readinessProbe": {
+         "failureThreshold": 2,
+         "httpGet": {
+          "path": "/healthz",
+          "port": 8080,
+          "scheme": "HTTP"
+         },
+         "periodSeconds": 5,
+         "successThreshold": 1,
+         "timeoutSeconds": 1
+        },
+        "resources": {
+         "limits": {
+          "memory": "128Mi"
+         },
+         "requests": {
+          "cpu": "10m",
+          "memory": "64Mi"
+         }
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File"
+       }
+      ],
+      "dnsPolicy": "ClusterFirst",
+      "restartPolicy": "Always",
+      "schedulerName": "default-scheduler",
+      "securityContext": {},
+      "terminationGracePeriodSeconds": 5
+     }
+    }
+   },
+   "status": {
+    "availableReplicas": 2,
+    "fullyLabeledReplicas": 2,
+    "observedGeneration": 2,
+    "readyReplicas": 2,
+    "replicas": 2,
+    "terminatingReplicas": 0
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "annotations": {
+     "deployment.kubernetes.io/desired-replicas": "1",
+     "deployment.kubernetes.io/max-replicas": "2",
+     "deployment.kubernetes.io/revision": "1",
+     "kubernetes.io/change-cause": "initial deploy loadgen"
+    },
+    "creationTimestamp": "2026-12-09T13:16:00Z",
+    "generation": 1,
+    "labels": {
+     "app": "loadgen",
+     "pod-template-hash": "6bb695644b"
+    },
+    "name": "loadgen-6bb695644b",
+    "namespace": "demo",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Deployment",
+      "name": "loadgen",
+      "uid": "522197ce-46f0-497e-ab94-5ec226dd1e03"
+     }
+    ],
+    "resourceVersion": "636",
+    "uid": "45b1fe1d-ec57-4b2d-88f9-0a29c6f31c20"
+   },
+   "spec": {
+    "replicas": 1,
+    "selector": {
+     "matchLabels": {
+      "app": "loadgen",
+      "pod-template-hash": "6bb695644b"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "loadgen",
+       "pod-template-hash": "6bb695644b"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "env": [
+         {
+          "name": "MODE",
+          "value": "loadgen"
+         },
+         {
+          "name": "TARGET_URL",
+          "value": "http://api:8080"
+         }
+        ],
+        "image": "registry.local/demo-api:1.4.2",
+        "imagePullPolicy": "IfNotPresent",
+        "name": "loadgen",
+        "resources": {
+         "limits": {
+          "memory": "64Mi"
+         },
+         "requests": {
+          "cpu": "5m",
+          "memory": "32Mi"
+         }
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File"
+       }
+      ],
+      "dnsPolicy": "ClusterFirst",
+      "restartPolicy": "Always",
+      "schedulerName": "default-scheduler",
+      "securityContext": {},
+      "terminationGracePeriodSeconds": 2
+     }
+    }
+   },
+   "status": {
+    "availableReplicas": 1,
+    "fullyLabeledReplicas": 1,
+    "observedGeneration": 1,
+    "readyReplicas": 1,
+    "replicas": 1,
+    "terminatingReplicas": 0
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "ReplicaSet",
+   "metadata": {
+    "annotations": {
+     "deployment.kubernetes.io/desired-replicas": "1",
+     "deployment.kubernetes.io/max-replicas": "2",
+     "deployment.kubernetes.io/revision": "1",
+     "kubernetes.io/change-cause": "initial deploy redis 7.2"
+    },
+    "creationTimestamp": "2026-12-09T13:16:00Z",
+    "generation": 1,
+    "labels": {
+     "app": "redis",
+     "pod-template-hash": "7c67dd484c"
+    },
+    "name": "redis-7c67dd484c",
+    "namespace": "demo",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Deployment",
+      "name": "redis",
+      "uid": "a32d9b4b-b712-4f1e-a258-c6271ab89250"
+     }
+    ],
+    "resourceVersion": "629",
+    "uid": "6874f91b-6c10-4719-8ce0-0b82e13fca78"
+   },
+   "spec": {
+    "replicas": 1,
+    "selector": {
+     "matchLabels": {
+      "app": "redis",
+      "pod-template-hash": "7c67dd484c"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "app": "redis",
+       "pod-template-hash": "7c67dd484c"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "args": [
+         "--save",
+         "",
+         "--appendonly",
+         "no"
+        ],
+        "image": "redis:7.2-alpine",
+        "imagePullPolicy": "IfNotPresent",
+        "name": "redis",
+        "ports": [
+         {
+          "containerPort": 6379,
+          "protocol": "TCP"
+         }
+        ],
+        "readinessProbe": {
+         "failureThreshold": 3,
+         "periodSeconds": 5,
+         "successThreshold": 1,
+         "tcpSocket": {
+          "port": 6379
+         },
+         "timeoutSeconds": 1
+        },
+        "resources": {
+         "limits": {
+          "memory": "256Mi"
+         },
+         "requests": {
+          "cpu": "10m",
+          "memory": "32Mi"
+         }
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File"
+       }
+      ],
+      "dnsPolicy": "ClusterFirst",
+      "restartPolicy": "Always",
+      "schedulerName": "default-scheduler",
+      "securityContext": {},
+      "terminationGracePeriodSeconds": 30
+     }
+    }
+   },
+   "status": {
+    "availableReplicas": 1,
+    "fullyLabeledReplicas": 1,
+    "observedGeneration": 1,
+    "readyReplicas": 1,
+    "replicas": 1,
+    "terminatingReplicas": 0
+   }
+  }
+ ],
+ "kind": "List",
+ "metadata": {
+  "resourceVersion": ""
+ }
+}

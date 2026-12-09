@@ -61,7 +61,8 @@ full-jitter backoff, then fail over. A circuit breaker opens after three consecu
 Every switch emits `llm.failover`. `REPLAY=1` replays recorded responses, so the app and tests
 need no credentials. **Consequences:** Mercury's end date becomes a tested failure mode (E21)
 instead of an outage. The Bedrock judge reports uncalibrated probabilities, so Autonomous mode
-downgrades to approve when it is in use (E36).
+downgrades to approve when it is in use (E36). The Bedrock models changed to Sonnet 4.6 and
+Haiku 4.5 in ADR-020; the chain rules above are unchanged.
 
 ## ADR-005: Sim-first backends behind one interface
 
@@ -253,3 +254,64 @@ fingerprint, from `Store.last_finished_for_fingerprint`), then the 30 s debounce
 dedupes on the fingerprint. **Consequences:** An Alertmanager alert that keeps firing after an
 inconclusive run starts a new run after the cooldown. Debounce windows live in memory, so a
 restart reopens them (safe: it only delays).
+
+## ADR-020: Bedrock fallback runs on the Claude 4.x models this account can invoke
+
+**Status:** accepted (P3 pre-work, 2026-12-09). Supersedes the Bedrock model choice in ADR-004
+(Sonnet 5.5 planner, Haiku 5.5 summarizer and judge) for the defaults. **Context:** With AWS
+credentials in place, the account lists 33 Claude inference profiles but can invoke only 8:
+Haiku 4.5, Sonnet 4.6, Opus 4.6 and Opus 4.5, each as `global.` and `us.`. Every 5.x profile,
+including the old defaults, answers `AccessDenied` (model not available for this account).
+A live matrix through `AsyncAnthropicBedrock` showed that the 4.x models do not share the 5.x
+request shape: `output_config.effort` is a 400 on Haiku 4.5, `max` is a 400 on Opus 4.5,
+adaptive thinking is a 400 on Haiku 4.5 and Opus 4.5, and on the 4.6 models an omitted
+`thinking` means no thinking at all. Forced tool choice works on all four. **Decision:**
+Defaults become `global.anthropic.claude-sonnet-4-6` (planner) and
+`global.anthropic.claude-haiku-4-5-20251001-v1:0` (summarizer and judge). The request shape
+comes from a per-family capability table in `app/llm/bedrock_models.py` (accepted effort
+levels, adaptive or no thinking, forced tool choice, retirement date). Sonnet and Opus 4.6 get
+`thinking: adaptive` and effort. Haiku 4.5 gets neither, and a required tool call is forced
+(`tool_choice: any`) because thinking is off. Unknown families keep the 5.x shape. Opus 4.5 is
+supported but logs a warning: it retires 2027-01-22. The SDK stays at `anthropic` 2.18.0, which
+sends API version `2026-10-21`. Bedrock documents that version for 4.7+ only, but every case
+in the matrix gave the same result under `2026-10-21` and `bedrock-2023-05-31`, so there is no
+version override and no SDK pin. **Consequences:** The Bedrock fallback works today: a
+Bedrock-only demo run resolved ($0.167, 15 calls), and a live Mercury outage (invalid key)
+failed over to Bedrock in both chains and resolved ($0.071). Bedrock is about 40 times the
+cost of the Mercury run ($0.0039), which matters after the Mercury API ends on 2026-12-28.
+The default run budget ($0.50) holds, but the planned P6 `PUBLIC_DEMO` budget ($0.10) would
+end a Bedrock-only Sonnet run as `budget_exceeded`. If Bedrock starts rejecting `2026-10-21`
+for 4.x models, the symptom is a 400 on every call; the fix is
+`extra_body={"anthropic_version": "bedrock-2023-05-31"}` in `BedrockProvider` (the SDK only
+fills the field when it is unset). Re-run `scripts/bedrock_check.py` when the account gains
+5.x access, then add the rows to the capability table.
+
+## ADR-021: Kind mutations are one JSON patch that carries the idem key; least-privilege RBAC
+
+**Status:** accepted (P3, 2026-12-09). Closes A3 (`DryRun.expected`, NEEDS_INPUT F4) with no
+contract change. **Context:** Reconciliation (`actions.landed`) decides whether an in-flight
+mutation reached the cluster from the `incident-agent.dev/idem-key` annotation plus the intended
+value. `kubectl rollout undo`, `set resources` and `scale` cannot set an annotation in the same
+request, so a crash between the change and a separate `annotate` would leave a change with no
+key (or a key with no change). **Decision:** `KindBackend` sends every mutation as one RFC 6902
+patch on the deployment (`app/tools/backends/kind_patch.py`): a `test` on `metadata.generation`
+(the spec has not moved since we read it), the change, and the idem annotation. The API server
+applies a patch atomically, so the key is on the target if and only if the change is. A failed
+`test` maps to `stale`, so the run re-plans instead of retrying blindly. `rollout_undo` copies
+the target ReplicaSet's template (without `pod-template-hash`) and change cause, as
+`kubectl rollout undo` does. The dry run is the same patch with `--dry-run=server`, diffed
+against the live object, so the operator approves what the server would store. Because `scale`
+is a deployment patch, the Role grants `patch` on deployments and **not** `deployments/scale`,
+which PHASES P3 task 2 listed; `make verify-rbac` checks that the scale subresource is denied.
+The ServiceAccount lives in its own namespace with no rights there, and the kubeconfig carries a
+bound token (24 h, `make kubeconfig` renews it). Kind has no metrics-server, so `error_rate` is
+read from the access log of ready pods (`kind_metrics.py`), `restart_count` and
+`ready_replicas` are point-in-time values from the API, and `memory_usage_mb` says it is
+unavailable. `check` passes only once `status.observedGeneration` matches the generation, so a
+verify right after a patch cannot pass on the old ReplicaSet. `kind/cluster.yaml` carries two
+host patches that the cloud sandbox needed (cgroup v1: `failCgroupV1: false`; no
+`CAP_SYS_RESOURCE`: containerd `restrict_oom_score_adj`); both are harmless elsewhere.
+**Consequences:** Reconcile on kind is exact with the existing contract, so `DryRun.expected` is
+not needed. A concurrent spec change between read and patch fails the action as `stale`. A
+deployment with no access log reports an error rate of 0 with zero requests (the verify message
+says how many requests it saw).

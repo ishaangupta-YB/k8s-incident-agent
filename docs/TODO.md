@@ -6,7 +6,7 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 - [ ] Tools installed: uv, Python 3.12, Node 20+, Docker (6 GB), kind, kubectl, AWS CLI, Claude Code
 - [ ] `cleanupPeriodDays: 90` in `~/.claude/settings.json`
-- [ ] Bedrock Sonnet 5.5 profile call works; Haiku 5.5 profile ID found and called
+- [x] Bedrock profile calls work: Sonnet 4.6 and Haiku 4.5 are the defaults (5.5 is AccessDenied on this account; ADR-020, `scripts/bedrock_check.py`)
 - [ ] Mercury 3 tool-call request saved to `tests/fixtures/live/`
 - [ ] Mercury Decide four-type request saved to `tests/fixtures/live/`
 - [ ] kind create and delete timed
@@ -101,15 +101,15 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P3 kind and core
 
-- [ ] demo app image for host arch
-- [ ] kind manifests and RBAC
-- [ ] `make up` with agent kubeconfig
-- [ ] chaos scripts (4)
-- [ ] kind backend with server dry-run
-- [ ] `make verify-rbac`
-- [ ] README quickstart
-- [ ] Fresh-clone check
-- [ ] Tag `v0.1-core`
+- [x] demo app image for host arch
+- [x] kind manifests and RBAC
+- [x] `make up` with agent kubeconfig
+- [x] chaos scripts (4)
+- [x] kind backend with server dry-run
+- [x] `make verify-rbac`
+- [x] README quickstart
+- [x] Fresh-clone check
+- [x] Tag `v0.1-core`
 
 ## P4 extras
 

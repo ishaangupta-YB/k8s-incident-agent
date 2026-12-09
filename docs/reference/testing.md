@@ -15,6 +15,10 @@ ruff format --check and `tsc --noEmit` in `web/`.
 | `tests/test_integration.py` | Real store, SimCluster, registry, policy, verifier and loop: the demo story with the demo script and with the recording, recording fallback, E5 stale, E6 self-healed, E21 dead provider, and `test_kill9_pending_approval` (subprocess server, SIGKILL, restart) |
 | `tests/p2_helpers.py` | `services_for(tmp_path, **env)` (replay, tmp DB and sim state, no debounce), `api_client`, `wait_until`, `start_demo_run` |
 | `tests/fixtures/replay/bad_deploy.jsonl` | `make record` output: a live Mercury run of the demo (planner and judge calls). `REPLAY=1` serves it; no credentials (checked) |
+| `tests/test_kind.py` | `KindBackend` against `FakeKubectl`: every read, mutations as atomic JSON patches with the idem key, idempotent replay, stale generation, server dry run and diffs, snapshot, `check` (current revision only, controller settled), `error_rate` from access logs, reconcile via `actions.landed` |
+| `tests/test_kubectl.py` | The kubectl runner: argv shape (agent kubeconfig, request timeout), error classification table, timeouts, missing binary, bad JSON, `create_subprocess_exec` without `KUBECONFIG`, and no shell anywhere in the kind modules |
+| `tests/test_kind_wiring.py` | `BACKEND=kind` in `build_services` (and the missing-kubeconfig error), the registry boundary over kind logs (untrusted, redacted, NotFound retryable), and that the demo app's own log lines parse as traffic |
+| `tests/fakes/kubectl.py`, `tests/fixtures/kind/*.json` | `FakeKubectl` (in-memory objects, RFC 6902 patches, dry run, canned errors) over JSON captured from the live kind cluster in the bad-deploy state (`managedFields` removed) |
 | `tests/fixtures/live/` | Real provider responses recorded on 2026-12-09 (Mercury chat, Decide). Adapter tests replay them. No credentials (a test checks) |
 
 ## Rules
@@ -26,7 +30,8 @@ ruff format --check and `tsc --noEmit` in `web/`.
 - Tests never call real providers. Live recordings are made by hand or by `make record` and
   committed under `tests/fixtures/live/` with secrets removed.
 - Use `ScriptedLLM` and fake judges for loop tests, the `SimCluster` with a fixed seed for tool
-  tests, and in-memory SQLite (`:memory:` or `tmp_path`) for store tests.
+  tests, `FakeKubectl` for kind backend tests (no test needs a cluster; `make verify-rbac` and the
+  chaos runs are the live checks), and in-memory SQLite (`:memory:` or `tmp_path`) for store tests.
 - Each SCOPE §15 edge case names its test (for example `test_unknown_tool_denied`). Keep those
   names so the table stays a checklist.
 - Re-record the replay fixture with `make record` (needs `API_KEY` or `INCEPTION_API_KEY`;

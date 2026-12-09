@@ -8,14 +8,18 @@ Sources and caveats:
 - Mercury 3 and Mercury Decide: Inception pricing page, checked 2026-12-09. Mercury 3 prices
   are a **50% launch promotion** (regular $0.20 in / $0.70 out). The Mercury API ends
   2026-12-28 (SCOPE section 2).
-- Claude on Bedrock: Anthropic list prices from ``docs/reference/llm-contracts.md``.
-  **Verify against Bedrock pricing** before quoting numbers (NEEDS_INPUT D6). ``global.``
-  inference profiles have no premium; regional profiles (``us.``, ``eu.``, ...) cost 10% more.
+- Claude on Bedrock: Anthropic list prices from ``docs/reference/llm-contracts.md``. The 4.x
+  rows are the models this account can invoke (live check 2026-12-09); the 5.5 rows stay for
+  accounts that have them. **Verify against Bedrock pricing** before quoting numbers
+  (NEEDS_INPUT D6; the agent's IAM user cannot read the AWS Price List API, by design).
+  ``global.`` inference profiles have no premium; regional profiles (``us.``, ``eu.``, ...) cost
+  10% more. Cache reads bill 0.1x input and 5-minute cache writes 1.25x input.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 from app.contracts.llm import Usage
@@ -65,15 +69,45 @@ PRICES: dict[str, Price] = {
         long_output=2.50,
         note="Anthropic list price; verify against Bedrock pricing (NEEDS_INPUT D6)",
     ),
+    "claude-sonnet-4-6": Price(
+        input=3.00,
+        output=15.00,
+        cached_input=0.30,
+        cache_write=3.75,
+        note="Anthropic list price; verify against Bedrock pricing (NEEDS_INPUT D6)",
+    ),
+    "claude-haiku-4-5": Price(
+        input=1.00,
+        output=5.00,
+        cached_input=0.10,
+        cache_write=1.25,
+        note="Anthropic list price; verify against Bedrock pricing (NEEDS_INPUT D6)",
+    ),
+    "claude-opus-4-6": Price(
+        input=5.00,
+        output=25.00,
+        cached_input=0.50,
+        cache_write=6.25,
+        note="Anthropic list price; verify against Bedrock pricing (NEEDS_INPUT D6)",
+    ),
+    "claude-opus-4-5": Price(
+        input=5.00,
+        output=25.00,
+        cached_input=0.50,
+        cache_write=6.25,
+        note="Anthropic list price; deprecated, retires 2027-01-22 (NEEDS_INPUT D6)",
+    ),
 }
 
 REGIONAL_PREMIUM = 1.10
 _GEO_PREFIXES = ("global", "us", "eu", "apac", "jp", "au", "ca", "us-gov")
+_DATE_SUFFIX = re.compile(r"-\d{8}$")
 _warned: set[str] = set()
 
 
 def normalize_model(model: str) -> tuple[str, float]:
-    """``us.anthropic.claude-sonnet-5-5`` -> (``claude-sonnet-5-5``, 1.10)."""
+    """``us.anthropic.claude-sonnet-5-5`` -> (``claude-sonnet-5-5``, 1.10) and
+    ``global.anthropic.claude-haiku-4-5-20251001-v1:0`` -> (``claude-haiku-4-5``, 1.0)."""
     multiplier = 1.0
     parts = model.split(".")
     if len(parts) > 1 and parts[0] in _GEO_PREFIXES:
@@ -87,6 +121,8 @@ def normalize_model(model: str) -> tuple[str, float]:
     base = base.split(":")[0]
     if base.endswith("-v1"):
         base = base[: -len("-v1")]
+    # Dated snapshot IDs (``claude-haiku-4-5-20251001``) price as their family.
+    base = _DATE_SUFFIX.sub("", base)
     return base, multiplier
 
 

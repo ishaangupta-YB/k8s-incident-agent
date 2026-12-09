@@ -1,0 +1,23 @@
+# kind cluster for the P3 tier: one control-plane node, which also runs the demo workloads.
+#
+# Two patches make kind run on hosts like the cloud sandbox this was built in (cgroup v1, no
+# CAP_SYS_RESOURCE). Both are harmless on a normal Docker Desktop or Linux cgroup v2 host:
+# - failCgroupV1: false. Kubernetes 1.35 kubelets refuse cgroup v1 hosts by default.
+# - restrict_oom_score_adj: containerd clamps the negative oom_score_adj it gives some
+#   containers to what the runtime may set. Without CAP_SYS_RESOURCE runc fails with
+#   "can't get final child's PID from pipe: EOF" and no pod starts.
+# See docs/decisions.md ADR-021.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: incident-agent
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.0
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri"]
+      restrict_oom_score_adj = true
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false

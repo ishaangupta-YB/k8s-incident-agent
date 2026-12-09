@@ -18,7 +18,7 @@ contract change process in `CLAUDE.md`. Import graph: `common <- llm <- tools <-
 |---|---|---|
 | `LLMProvider`, `ProviderChain` | `app/llm/mercury.py`, `bedrock.py`, `chain.py` (C) | `FakeLLM` in lane A tests; `ScriptedLLM` (C) |
 | `Judge`, `JudgeChain` | `app/judge/decide.py`, `bedrock_judge.py`, `chain.py` (C) | `FakeJudge` in lane A tests |
-| `ClusterBackend`, `FaultInjector` | `app/tools/backends/sim.py` (B), `kind.py` (P3) | — |
+| `ClusterBackend`, `FaultInjector` | `app/tools/backends/sim.py` (B), `kind.py` (P3, `ClusterBackend` only; faults are `make chaos-*`) | — |
 | `ToolRegistry` | `app/tools/registry.py` (B) | `FakeRegistry` in lane A tests |
 | `Verifier` | `app/verify.py` (B) | fake in lane A tests |
 | `PolicyEvaluator` | `app/policy.evaluate` (B) | fake in lane A tests |
@@ -47,5 +47,7 @@ ends in `tool.failed` with one `ToolErrorClass`: `transient`, `permanent`, `not_
   `ToolResult.truncated`, `total_lines` and `shown_lines` carry the same facts as fields.
 - **`get_deployment` and `rollout_history` output is untrusted** (B3). Annotations and change
   causes are free text, so they are wrapped and get the injection check like logs and events.
-- **`DryRun.expected` is not added** (A3, deferred to P3). Sim reconcile is exact through the
-  idem annotation. The kind backend decides in P3 whether reconcile also needs the image check.
+- **`DryRun.expected` is not added** (A3, closed in P3 by ADR-021). Sim reconcile is exact
+  through the idem annotation. On kind every mutation is one JSON patch that carries the idem
+  annotation, so the annotation lands if and only if the change does, and no image check is
+  needed.

@@ -1,0 +1,130 @@
+# Demo workloads in namespace demo (SCOPE section 14, PHASES P3 task 2). Mirrors the
+# SimCluster: api (3 replicas, 128Mi memory limit) backed by redis, plus loadgen, which sends
+# one request a second to api so its access log carries traffic (the kind error_rate source).
+# Applying this file again restores the healthy state (make chaos-reset).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: demo
+  labels: {app: redis}
+  annotations:
+    kubernetes.io/change-cause: initial deploy redis 7.2
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.2-alpine
+          imagePullPolicy: IfNotPresent
+          args: ["--save", "", "--appendonly", "no"]
+          ports:
+            - containerPort: 6379
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          readinessProbe:
+            tcpSocket: {port: 6379}
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: demo
+spec:
+  selector: {app: redis}
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: demo
+  labels: {app: api}
+  annotations:
+    kubernetes.io/change-cause: initial deploy 1.4.2
+spec:
+  replicas: 3
+  revisionHistoryLimit: 10
+  progressDeadlineSeconds: 300
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 1}
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: api
+          image: registry.local/demo-api:1.4.2
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: REDIS_URL, value: "redis://redis:6379/0"}
+            - {name: LOG_LEVEL, value: info}
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /livez, port: 8080}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: demo
+spec:
+  selector: {app: api}
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: demo
+  labels: {app: loadgen}
+  annotations:
+    kubernetes.io/change-cause: initial deploy loadgen
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: loadgen}
+  template:
+    metadata:
+      labels: {app: loadgen}
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+        - name: loadgen
+          image: registry.local/demo-api:1.4.2
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: MODE, value: loadgen}
+            - {name: TARGET_URL, value: "http://api:8080"}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 64Mi}

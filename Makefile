@@ -12,8 +12,8 @@ define not_yet
 endef
 
 .PHONY: help sim dev demo test lint fmt typecheck web-install web-build web-dist web-mock \
-        up down chaos-bad-deploy chaos-bad-config chaos-redis-zero chaos-injection \
-        verify-rbac eval record clean
+        up down kubeconfig kind chaos-bad-deploy chaos-bad-config chaos-redis-zero \
+        chaos-injection chaos-reset verify-rbac eval record clean
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -66,26 +66,35 @@ web-dist: ## Build web/dist only when it is missing or older than web/src
 
 ## --- kind tier (P3) ---------------------------------------------------------
 
-up: ## Create the kind cluster and deploy the demo app
-	$(call not_yet,P3)
+up: ## Create the kind cluster, load the demo images, deploy the app and RBAC, write .kube/agent.kubeconfig
+	scripts/kind-up.sh
 
-down: ## Delete the kind cluster
-	$(call not_yet,P3)
+down: ## Delete the kind cluster and the kubeconfigs make up wrote
+	scripts/kind-down.sh
 
-chaos-bad-deploy: ## v2 with ALLOC_MB above the memory limit
-	$(call not_yet,P3)
+kubeconfig: ## Renew the agent ServiceAccount token in .kube/agent.kubeconfig (TOKEN_TTL, default 24h)
+	scripts/kind-kubeconfig.sh
 
-chaos-bad-config: ## v3 without REDIS_URL
-	$(call not_yet,P3)
+kind: web-dist ## Backend plus built UI against the kind cluster (BACKEND=kind; needs make up)
+	BACKEND=kind $(UV) run uvicorn app.main:app --host $(HOST) --port $(PORT)
 
-chaos-redis-zero: ## Scale redis to 0
-	$(call not_yet,P3)
+chaos-bad-deploy: ## api 2.0.0 with ALLOC_MB=256 under a 128Mi limit (OOMKilled), then alert
+	chaos/bad-deploy.sh
 
-chaos-injection: ## LOG_INJECTION=1
-	$(call not_yet,P3)
+chaos-bad-config: ## api 1.4.3, then drop REDIS_URL (exits 1, CrashLoopBackOff), then alert
+	chaos/bad-config.sh
 
-verify-rbac: ## kubectl auth can-i matrix for the agent ServiceAccount
-	$(call not_yet,P3)
+chaos-redis-zero: ## Scale redis to 0 (api not ready), then alert
+	chaos/redis-zero.sh
+
+chaos-injection: ## LOG_INJECTION=1: api logs an instruction-shaped line (no alert by itself)
+	chaos/injection.sh
+
+chaos-reset: ## Re-apply kind/app.yaml (healthy api 1.4.2, redis at 1)
+	chaos/reset.sh
+
+verify-rbac: ## kubectl auth can-i matrix for the agent ServiceAccount, then one real rollout undo
+	scripts/verify-rbac.sh
 
 ## --- models -----------------------------------------------------------------
 

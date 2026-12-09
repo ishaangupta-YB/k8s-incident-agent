@@ -1,0 +1,51 @@
+# Agent identity (SCOPE section 15, invariant 5). The ServiceAccount lives in its own
+# namespace and holds no rights there; one Role in demo grants exactly what the kind backend
+# uses. make verify-rbac checks this list with kubectl auth can-i and one real rollout undo.
+#
+# - read: pods, pods/log, events, deployments, replicasets (get, list, watch)
+# - mutate: patch on deployments. Every mutation (rollout_undo, set_memory_limit,
+#   restart_deployment, scale) is one JSON patch that also stamps the idem-key annotation,
+#   so it lands atomically (ADR-021). deployments/scale is therefore not granted.
+# - nothing else: no delete, create, update, exec, secrets, configmaps, other namespaces,
+#   or cluster-scoped objects.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: incident-agent
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: incident-agent
+  namespace: incident-agent
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: incident-agent
+  namespace: demo
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: incident-agent
+  namespace: demo
+subjects:
+  - kind: ServiceAccount
+    name: incident-agent
+    namespace: incident-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: incident-agent

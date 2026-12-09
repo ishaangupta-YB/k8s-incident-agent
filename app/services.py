@@ -2,7 +2,8 @@
 
 Chains are built once per process so dead-marking and circuit breakers are shared by every
 run (lane C handoff). The backend is ``SimCluster`` (persisted, so a ``kill -9`` keeps the
-cluster) or ``KindBackend`` (P3). ``LLM_MODE`` picks the planner:
+cluster) or ``KindBackend`` (kubectl as the agent ServiceAccount; needs ``make up``).
+``LLM_MODE`` picks the planner:
 
 - ``live``: the configured provider chain (Mercury, then Bedrock).
 - ``record``: the live chain wrapped in ``RecordingLLM`` (and the judge in ``RecordingJudge``),
@@ -106,6 +107,11 @@ def _backend(settings: Settings) -> Any:
     if settings.backend == "kind":
         from app.tools.backends.kind import KindBackend
 
+        if not Path(settings.agent_kubeconfig).is_file():
+            raise RuntimeError(
+                f"BACKEND=kind needs the agent kubeconfig at {settings.agent_kubeconfig}: "
+                "run make up (or set AGENT_KUBECONFIG)"
+            )
         return KindBackend(settings.agent_kubeconfig)
     from app.tools.backends.sim_persist import PersistentSim
 

@@ -298,3 +298,55 @@ def test_kill9_pending_approval(tmp_path: Path) -> None:
     finally:
         proc.send_signal(signal.SIGKILL)
         proc.wait(10)
+
+
+BEDROCK_RECORDING = ROOT / "tests/fixtures/replay/bad_deploy_bedrock.jsonl"
+
+
+async def test_bedrock_recording_replays_its_own_story(tmp_path: Path) -> None:
+    """A live run with every role on Claude via Bedrock (Sonnet 4.6 planner with adaptive
+    thinking, Haiku 4.5 judge), recorded on 2026-12-09. Sonnet raised the memory limit first;
+    verify failed (still OOMKilled), it re-planned to roll back to revision 1, verify passed.
+    Replaying it checks that recorded thinking blocks and tool calls survive the recording
+    format and that every planner answer comes from the recording."""
+    s = services_for(tmp_path, REPLAY_PATH=str(BEDROCK_RECORDING))
+    proposals: list[tuple[str, dict[str, Any]]] = []
+    async with api_client(s) as c:
+        rid = await start_demo_run(c)
+        seen: set[str] = set()
+        for _ in range(2):
+            st = await wait_until(
+                s,
+                rid,
+                lambda x: (
+                    x.terminal
+                    or (
+                        x.pending_approval is not None
+                        and x.pending_approval.approval_id not in seen
+                    )
+                ),
+            )
+            assert st.pending_approval is not None, st.outcome
+            action = st.pending_approval.request.action
+            proposals.append((action.tool, dict(action.args)))
+            seen.add(st.pending_approval.approval_id)
+            r = await c.post(
+                f"/api/runs/{rid}/approvals/{st.pending_approval.approval_id}",
+                json={"decision": "approve", "operator": OP},
+            )
+            assert r.status_code == 200
+        st = await wait_until(s, rid, lambda x: x.terminal)
+    assert (st.status.value, st.outcome) == ("resolved", "resolved")
+    assert proposals[0][0] == "set_memory_limit"
+    assert proposals[1] == ("rollout_undo", {"ns": "demo", "name": "api", "to_revision": 1})
+    assert [v.payload.passed for v in await events_of(s, rid, EventType.VERIFY_RESULT)] == [
+        False,
+        True,
+    ]
+    planner = [
+        e.payload
+        for e in await events_of(s, rid, EventType.LLM_CALLED)
+        if e.payload.role == "planner"
+    ]
+    assert planner and {p.model for p in planner} == {"global.anthropic.claude-sonnet-4-6"}
+    assert all(p.provider == "bedrock" and p.cost_usd > 0 for p in planner)

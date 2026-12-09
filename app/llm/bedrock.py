@@ -1,11 +1,15 @@
 """Claude on Bedrock adapter (``anthropic.AsyncAnthropicBedrock``, ``bedrock-runtime``).
 
-Facts this follows (``docs/reference/llm-contracts.md``, "Claude on Bedrock: verified facts"):
+Facts this follows (``docs/reference/llm-contracts.md``, "Claude on Bedrock: verified facts"
+and "live matrix"):
 
-- No ``temperature``, ``top_p``, ``top_k`` and no ``thinking`` parameter (adaptive is the
-  default; ``disabled`` is a 400 on Sonnet 5.5). Effort goes in ``output_config``.
-- ``tool_choice="required"`` is sent as ``auto`` (Sonnet 5.5 rejects ``any``/``tool``); a reply
-  without a tool call raises ``LLMError(INVALID_OUTPUT)``.
+- No ``temperature``, ``top_p``, ``top_k``. ``thinking`` and ``output_config.effort`` follow the
+  model's row in :mod:`app.llm.bedrock_models`: adaptive thinking and effort on Sonnet and Opus
+  4.6, effort only on Opus 4.5, neither on Haiku 4.5, effort only on 5.x (adaptive is their
+  default).
+- ``tool_choice="required"`` is sent as ``any`` when the model accepts it and thinking is off
+  (Haiku 4.5, Opus 4.5), else as ``auto``. Either way a reply without a tool call raises
+  ``LLMError(INVALID_OUTPUT)``.
 - Thinking blocks come back as ``ReasoningPart`` in place and are resent unchanged only to the
   same provider and model. A 400 on a request that carried them is retried once without them.
 - Explicit cache breakpoints only: the system block and the last tool.
@@ -24,6 +28,7 @@ from typing import Any
 
 from app.contracts.llm import LLMError, LLMErrorKind, LLMRequest, LLMResponse, Usage
 from app.llm import translate as tr
+from app.llm.bedrock_models import caps_for
 from app.llm.errors import is_dns_or_tls, kind_for_status, parse_retry_after
 from app.llm.pricing import cost
 
@@ -118,6 +123,9 @@ class BedrockProvider:
         self._strict = frozenset(strict_tools)
         self._timeout = timeout_s
         self._clock = clock
+        self.caps = caps_for(model)
+        if self.caps.retires:  # providers are built once per chain, at startup
+            log.warning("bedrock_model_deprecated model=%s retires=%s", model, self.caps.retires)
 
     def __repr__(self) -> str:
         return f"BedrockProvider(name={self.name!r}, model={self.model!r})"
@@ -142,22 +150,32 @@ class BedrockProvider:
         return self._client
 
     def build_kwargs(self, req: LLMRequest) -> dict[str, Any]:
-        effort = self.effort or req.effort or DEFAULT_EFFORT
+        caps = self.caps
         kwargs: dict[str, Any] = {
             "model": self.model,
             "max_tokens": req.max_tokens,
             "messages": tr.to_anthropic_messages(
                 req.messages, provider=tr.BEDROCK, model=self.model
             ),
-            "output_config": {"effort": EFFORT_MAP.get(effort, DEFAULT_EFFORT)},
         }
+        effort = EFFORT_MAP.get(self.effort or req.effort or DEFAULT_EFFORT, DEFAULT_EFFORT)
+        if effort in caps.efforts:
+            kwargs["output_config"] = {"effort": effort}
+        if caps.thinking == "adaptive":
+            kwargs["thinking"] = {"type": "adaptive"}
         system = tr.anthropic_system(req.system)
         if system:
             kwargs["system"] = system
         if req.tools:
             kwargs["tools"] = tr.to_anthropic_tools(req.tools, strict=self._strict)
-            kwargs["tool_choice"] = {"type": "none" if req.tool_choice == "none" else "auto"}
+            kwargs["tool_choice"] = {"type": self._tool_choice(req)}
         return kwargs
+
+    def _tool_choice(self, req: LLMRequest) -> str:
+        if req.tool_choice == "none":
+            return "none"
+        forced = self.caps.forced_tool_choice and self.caps.thinking == "omit"
+        return "any" if req.tool_choice == "required" and forced else "auto"
 
     async def _create(self, kwargs: dict[str, Any]) -> Any:
         client = self._get_client()

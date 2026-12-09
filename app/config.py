@@ -15,10 +15,12 @@ LLMMode = Literal["live", "replay", "record"]
 Backend = Literal["sim", "kind"]
 EFFORTS = ("instant", "low", "medium", "high")
 
-DEFAULT_PLANNER_CHAIN = "mercury:mercury-3@medium,bedrock:global.anthropic.claude-sonnet-5-5"
-# Bedrock inference profile from the Claude docs model table (checked 2026-12-09); confirm
-# with `aws bedrock list-inference-profiles` before relying on it (docs/NEEDS_INPUT.md C1).
-DEFAULT_HAIKU_PROFILE = "global.anthropic.claude-haiku-5-5"
+# Bedrock inference profiles this AWS account can invoke, confirmed by live calls on
+# 2026-12-09 (docs/NEEDS_INPUT.md F1, ADR-020). The 5.x profiles are listed in the account but
+# answer AccessDenied. `global.` has no regional premium. Override with *_CHAIN env vars.
+DEFAULT_SONNET_PROFILE = "global.anthropic.claude-sonnet-4-6"
+DEFAULT_HAIKU_PROFILE = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+DEFAULT_PLANNER_CHAIN = f"mercury:mercury-3@medium,bedrock:{DEFAULT_SONNET_PROFILE}"
 DEFAULT_SUMMARIZER_CHAIN = f"mercury:mercury-3@instant,bedrock:{DEFAULT_HAIKU_PROFILE}"
 DEFAULT_JUDGE_CHAIN = f"decide:mercury-decide,bedrock:{DEFAULT_HAIKU_PROFILE}"
 
