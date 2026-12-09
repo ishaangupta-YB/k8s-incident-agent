@@ -2,7 +2,9 @@
 # namespace and holds no rights there; one Role in demo grants exactly what the kind backend
 # uses. make verify-rbac checks this list with kubectl auth can-i and one real rollout undo.
 #
-# - read: pods, pods/log, events, deployments, replicasets (get, list, watch)
+# - read: pods, pods/log, events, deployments, replicasets (get, list, watch), and pod
+#   metrics from metrics-server (pods.metrics.k8s.io: get, list) for memory_usage_mb
+#   (ADR-022). No node metrics.
 # - mutate: patch on deployments. Every mutation (rollout_undo, set_memory_limit,
 #   restart_deployment, scale) is one JSON patch that also stamps the idem-key annotation,
 #   so it lands atomically (ADR-021). deployments/scale is therefore not granted.
@@ -35,6 +37,9 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [patch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

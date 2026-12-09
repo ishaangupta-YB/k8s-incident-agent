@@ -26,7 +26,7 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
 | `app/api.py`, `app/main.py` | FastAPI routes (SCOPE §9), SSE (`EventHub` fed by store listeners), dedupe, debounce, cooldown, app lifespan, maintenance task, `web/dist` | P2 | everything |
 | `app/tools/backends/kubectl.py` | `Kubectl`: argv-only `kubectl` runner (agent kubeconfig, request timeout, no inherited `KUBECONFIG`), stderr to `ToolErrorClass` | P3 | contracts |
-| `app/tools/backends/kind*.py` | `KindBackend` (`kind.py`), kubectl JSON to sim-shaped text (`kind_render.py`), atomic JSON patches (`kind_patch.py`), `error_rate` from access logs (`kind_metrics.py`) | P3 | kubectl, sim_render |
+| `app/tools/backends/kind*.py` | `KindBackend` (`kind.py`), kubectl JSON to sim-shaped text (`kind_render.py`), atomic JSON patches (`kind_patch.py`), `error_rate` from access logs and `memory_usage_mb` from metrics-server (`kind_metrics.py`) | P3 | kubectl, sim_render |
 | `kind/`, `chaos/`, `scripts/kind-*.sh`, `scripts/verify-rbac.sh` | Kind cluster, demo app, manifests, RBAC, fault scripts, `make up`/`down`/`verify-rbac` | P3 | docker, kind, kubectl |
 | `web/` | Operator console (Vite, React, TS, Tailwind, shadcn) | P1 lane D | the HTTP API and event JSON |
 
@@ -111,11 +111,12 @@ documented in `.env.example` (P3).
 
 `BACKEND=kind` swaps `PersistentSim` for `KindBackend(AGENT_KUBECONFIG)`; `build_services`
 refuses to start if the kubeconfig file is missing. Everything above the backend (registry,
-policy, verify, runtime, API, console) is unchanged. Decisions: ADR-021.
+policy, verify, runtime, API, console) is unchanged. Decisions: ADR-021, ADR-022.
 
 ```
 make up ─► kind create cluster (kind/cluster.yaml) ─► docker build demo-api 1.4.2, 1.4.3, 2.0.0
         ─► kind load (single-platform archives) ─► apply kind/app.yaml, kind/rbac.yaml
+        ─► metrics-server (kind/metrics-server, two stages: workload, then the APIService)
         ─► .kube/admin.kubeconfig (setup, chaos) + .kube/agent.kubeconfig (bound SA token)
 
 agent ─► Registry ─► KindBackend ─► Kubectl ─► kubectl --kubeconfig=.kube/agent.kubeconfig ...
@@ -124,8 +125,9 @@ agent ─► Registry ─► KindBackend ─► Kubectl ─► kubectl --kubecon
 
 Cluster: namespace `demo` with `api` (3 replicas, 128Mi limit, readiness on `/healthz`, which
 checks redis), `redis` and `loadgen` (one request a second to `api`, so the access log carries
-traffic). The agent ServiceAccount `incident-agent/incident-agent` may read pods, logs, events,
-deployments and ReplicaSets in `demo` and patch deployments there, nothing else.
+traffic). metrics-server v0.9.1 runs in `kube-system`. The agent ServiceAccount
+`incident-agent/incident-agent` may read pods, logs, events, deployments, ReplicaSets and pod
+metrics in `demo` and patch deployments there, nothing else (`make verify-rbac`).
 
 | Tool | kubectl calls | Notes |
 |---|---|---|
@@ -133,7 +135,7 @@ deployments and ReplicaSets in `demo` and patch deployments there, nothing else.
 | `get_deployment`, `rollout_history` | `get deployment`, `get replicasets`, `get pods` (by selector) | describe-style text; last-applied annotation hidden |
 | `get_events` | `get events` | events of the object and its children, last hour |
 | `get_logs` | `logs --tail --previous --container` | NotFound says the pod was replaced (retryable) |
-| `get_metrics` | as above plus `logs --since` | `error_rate` from access logs (per minute); others point-in-time; memory unavailable |
+| `get_metrics` | as above plus `logs --since`; memory: `get --raw=/apis/metrics.k8s.io/v1beta1/namespaces/<ns>/pods?labelSelector=...` | `error_rate` from access logs (per minute); `memory_usage_mb` is the mean over sampled pods, with each pod's MiB or `no sample`; restarts and ready replicas point-in-time; no metrics API or RBAC refusal reads "not available" |
 | mutations | `get` then one `patch --type=json` | generation test + change + idem annotation (atomic); repeated idem key is a no-op |
 | `dry_run` | the same patch with `--dry-run=server` | diff of live versus server answer; `resolved_args` fills `to_revision` |
 | `snapshot_target`, `check` | `get deployment`, `get replicasets`, `get pods` | `check` needs `observedGeneration == generation` |
@@ -145,5 +147,6 @@ ContainerCreating" are `transient` (retryable); `(Invalid)` and selector parse e
 
 Faults (`make chaos-*`, as the admin): `bad-deploy` (2.0.0 with `ALLOC_MB=256`, OOMKilled),
 `bad-config` (1.4.3, then `REDIS_URL` dropped, exit 1), `redis-zero`, `injection` (a planted
-log line; no alert by itself), `reset`. After the symptoms develop each posts the Alertmanager
+log line; no alert by itself), `reset` (apply, then `replace` each Deployment, so env the faults
+added is removed). After the symptoms develop each posts the Alertmanager
 webhook to `AGENT_URL/api/incidents`, re-posting while the agent answers `debouncing`.

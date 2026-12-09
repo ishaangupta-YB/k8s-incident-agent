@@ -1,0 +1,38 @@
+# metrics-server for the kind tier (NEEDS_INPUT F7, ADR-022). Applied by make up with
+# kubectl apply -k. It feeds get_metrics(memory_usage_mb) through the metrics.k8s.io API.
+#
+# components.yaml is the upstream release manifest, unchanged:
+#   https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+#   sha256 3c7f57cdbee0f57fb0259a150e8f6d6cb4f29d72d1aa5dce8803151dd6d4c2a1
+# To upgrade: download the new release's components.yaml over it, update the URL, the
+# sha256 and METRICS_IMAGE in scripts/kind-env.sh, then make up and make verify-rbac.
+#
+# Local changes. kind kubelets serve self-signed certificates, so metrics-server
+# must skip kubelet TLS verification (--kubelet-insecure-tls). This is the documented
+# setting for kind and local clusters only; never use it on a real cluster.
+# The APIService gets the label incident-agent.dev/apply-stage=register so make up can apply
+# it after metrics-server is ready (see scripts/kind-up.sh and ADR-022).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - components.yaml
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: metrics-server
+      namespace: kube-system
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kubelet-insecure-tls
+  - target:
+      group: apiregistration.k8s.io
+      version: v1
+      kind: APIService
+      name: v1beta1.metrics.k8s.io
+    patch: |-
+      - op: add
+        path: /metadata/labels/incident-agent.dev~1apply-stage
+        value: register

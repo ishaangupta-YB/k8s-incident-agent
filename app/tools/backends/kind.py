@@ -10,9 +10,10 @@ deployments; nothing else (``kind/rbac.yaml``).
   ADR-021). A repeated idem key is a no-op, as in the sim.
 - ``dry_run`` sends the same patch with ``--dry-run=server`` and diffs the server's answer
   against the live object.
-- ``get_metrics`` has no metrics-server: ``restart_count`` and ``ready_replicas`` are read
-  from the API, ``error_rate`` from the access log of the deployment's ready pods, and
-  ``memory_usage_mb`` reports that it is unavailable.
+- ``get_metrics``: ``restart_count`` and ``ready_replicas`` are read from the API,
+  ``error_rate`` from the access log of the deployment's ready pods, and ``memory_usage_mb``
+  from metrics-server (``metrics.k8s.io``, ADR-022); without it, memory reports that it is
+  unavailable.
 - ``wait`` sleeps on the wall clock.
 """
 
@@ -102,8 +103,7 @@ class KindBackend:
     async def _dep_world(self, ns: str, name: str) -> tuple[Obj, list[Obj], list[Obj]]:
         """The deployment, its ReplicaSets and its pods."""
         dep = await self._dep(ns, name)
-        labels = ((dep.get("spec") or {}).get("selector") or {}).get("matchLabels") or {}
-        selector = ",".join(f"{k}={v}" for k, v in sorted(labels.items())) or None
+        selector = r.selector(dep)
         rss, pods = await both(
             self._items("replicasets", ns, selector), self._items("pods", ns, selector)
         )
@@ -156,17 +156,9 @@ class KindBackend:
 
     async def get_metrics(self, args: GetMetricsArgs) -> ToolOutput:
         now = self._clock()
-        if args.metric == "memory_usage_mb":
-            await self._dep(args.ns, args.name)  # NotFound like every other metric
-            text = (
-                f"memory_usage_mb for deployment {args.ns}/{args.name} is not available: this "
-                "cluster has no metrics-server. Use list_pods (LAST TERMINATION shows "
-                "OOMKilled) and get_deployment (memory limits) instead."
-            )
-            return ToolOutput(
-                text=text, structured={"metric": args.metric, "points": [], "latest": None}
-            )
         dep, _, pods = await self._dep_world(args.ns, args.name)
+        if args.metric == "memory_usage_mb":
+            return await metrics.memory_output(self.kubectl, args, dep, pods, self._clock())
         if args.metric == "error_rate":
             points = await metrics.error_series(self.kubectl, args.ns, dep, pods, now)
             note = "from the access log of ready pods, per minute, last 10m"

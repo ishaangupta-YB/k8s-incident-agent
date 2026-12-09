@@ -4,6 +4,7 @@ two revision 1 pods still serving."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -156,9 +157,80 @@ async def test_metrics_restart_count_and_ready_replicas(kind: KindBackend) -> No
     assert ready.structured["latest"] == 2.0
 
 
-async def test_memory_metric_says_it_is_unavailable(kind: KindBackend) -> None:
-    out = await kind.get_metrics(GetMetricsArgs(ns="demo", name="api", metric="memory_usage_mb"))
-    assert "not available" in out.text and out.structured["latest"] is None
+MEM = GetMetricsArgs(ns="demo", name="api", metric="memory_usage_mb")
+
+
+async def test_memory_comes_from_metrics_server(kind: KindBackend, fake: FakeKubectl) -> None:
+    out = await kind.get_metrics(MEM)
+    # mean over the deployment's pods with a sample: (12704Ki + 13312Ki + 250Mi) / 3
+    assert out.structured["latest"] == pytest.approx((12.40625 + 13.0 + 250.0) / 3, abs=0.01)
+    assert out.structured["pods"] == {
+        GOOD[0]: 12.41, GOOD[1]: 13.0, BAD[0]: 250.0,
+    }  # fmt: skip
+    assert re.search(rf"^{BAD[0]}\s+250$", out.text, re.M)
+    # a crash-looping pod that restarts faster than the 15s sample has none: say so
+    assert out.structured["unsampled"] == [BAD[1]]
+    assert re.search(rf"^{BAD[1]}\s+no sample$", out.text, re.M)
+    raw = [c for c in fake.calls if c[4].startswith("--raw=")]
+    assert raw == [[
+        "kubectl", "--kubeconfig=.kube/agent.kubeconfig", "--request-timeout=10s", "get",
+        "--raw=/apis/metrics.k8s.io/v1beta1/namespaces/demo/pods?labelSelector=app%3Dapi",
+    ]]  # fmt: skip
+
+
+async def test_memory_ignores_pods_of_other_deployments(
+    kind: KindBackend, fake: FakeKubectl
+) -> None:
+    assert fake.pod_metrics is not None
+    stray = {**fake.pod_metrics[0], "metadata": {**fake.pod_metrics[0]["metadata"],
+             "name": "api-copy-abc"}}  # fmt: skip
+    fake.pod_metrics.append(stray)
+    out = await kind.get_metrics(MEM)
+    assert "api-copy-abc" not in out.structured["pods"]
+
+
+async def test_memory_without_metrics_server_is_unavailable(
+    kind: KindBackend, fake: FakeKubectl
+) -> None:
+    fake.pod_metrics = None
+    out = await kind.get_metrics(MEM)
+    assert "not available" in out.text and "metrics-server" in out.text
+    assert out.structured["latest"] is None and out.structured["points"] == []
+
+
+async def test_memory_refused_by_rbac_is_unavailable_with_a_hint(
+    kind: KindBackend, fake: FakeKubectl
+) -> None:
+    fake.raw_error = (
+        'Error from server (Forbidden): pods.metrics.k8s.io is forbidden: User "x" cannot '
+        'list resource "pods" in API group "metrics.k8s.io" in the namespace "demo"'
+    )
+    out = await kind.get_metrics(MEM)
+    assert "not available" in out.text and "make verify-rbac" in out.text
+    assert out.structured["latest"] is None
+
+
+async def test_memory_with_no_samples_yet(kind: KindBackend, fake: FakeKubectl) -> None:
+    fake.pod_metrics = []
+    out = await kind.get_metrics(MEM)
+    assert "no samples yet" in out.text and out.structured["latest"] is None
+    assert set(out.structured["unsampled"]) == {*GOOD, *BAD}
+
+
+async def test_memory_metrics_api_down_is_transient(kind: KindBackend, fake: FakeKubectl) -> None:
+    fake.raw_error = (
+        "Error from server (ServiceUnavailable): the server is currently unable to handle "
+        "the request"
+    )
+    with pytest.raises(ToolError) as e:
+        await kind.get_metrics(MEM)
+    assert e.value.error_class is ToolErrorClass.TRANSIENT and e.value.retryable
+
+
+async def test_memory_on_a_missing_deployment(kind: KindBackend) -> None:
+    with pytest.raises(ToolError) as e:
+        await kind.get_metrics(GetMetricsArgs(ns="demo", name="nope", metric="memory_usage_mb"))
+    assert e.value.error_class is ToolErrorClass.NOT_FOUND
 
 
 async def test_error_rate_comes_from_access_logs_of_ready_pods(

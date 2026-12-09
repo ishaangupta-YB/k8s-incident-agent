@@ -1,0 +1,73 @@
+{
+  "kind": "PodMetricsList",
+  "apiVersion": "metrics.k8s.io/v1beta1",
+  "metadata": {},
+  "items": [
+    {
+      "metadata": {
+        "name": "api-65d8b559cc-lzc6j",
+        "namespace": "demo",
+        "creationTimestamp": "2026-12-09T13:20:00Z",
+        "labels": {
+          "app": "api",
+          "pod-template-hash": "65d8b559cc"
+        }
+      },
+      "timestamp": "2026-12-09T13:19:52Z",
+      "window": "12.848s",
+      "containers": [
+        {
+          "name": "api",
+          "usage": {
+            "cpu": "1246595n",
+            "memory": "12704Ki"
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "name": "api-65d8b559cc-nvmbf",
+        "namespace": "demo",
+        "creationTimestamp": "2026-12-09T13:20:00Z",
+        "labels": {
+          "app": "api",
+          "pod-template-hash": "65d8b559cc"
+        }
+      },
+      "timestamp": "2026-12-09T13:19:52Z",
+      "window": "12.999s",
+      "containers": [
+        {
+          "name": "api",
+          "usage": {
+            "cpu": "1395678n",
+            "memory": "13312Ki"
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "name": "api-6569bfcbc-hggft",
+        "namespace": "demo",
+        "creationTimestamp": "2026-12-09T13:20:00Z",
+        "labels": {
+          "app": "api",
+          "pod-template-hash": "6569bfcbc"
+        }
+      },
+      "timestamp": "2026-12-09T13:19:52Z",
+      "window": "12.848s",
+      "containers": [
+        {
+          "name": "api",
+          "usage": {
+            "cpu": "1246595n",
+            "memory": "250Mi"
+          }
+        }
+      ]
+    }
+  ]
+}
