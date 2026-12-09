@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / web
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Secrets: never commit. .env.example documents the variables.
+.env
+.env.*
+!.env.example
+
+# Runtime state
+*.db
+*.db-wal
+*.db-shm
+data/
+.kube/
+
+# Eval scratch (results/ is committed on purpose)
+evals/.cache/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

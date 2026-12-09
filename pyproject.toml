@@ -1,0 +1,42 @@
+[project]
+name = "k8s-incident-agent"
+version = "0.0.0"
+description = "Governed Kubernetes incident agent: event-sourced runs, policy-gated remediation, Mercury primary with Bedrock fallback."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "pydantic>=2.11",
+    "httpx",
+    "anthropic[bedrock]",
+    "sse-starlette",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["web", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF", "S602", "S604"]
+# S602/S604: subprocess with shell=True is banned (CLAUDE.md invariant 6).
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
