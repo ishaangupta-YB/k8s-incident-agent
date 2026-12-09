@@ -113,4 +113,24 @@ each item records what was done in the meantime. Newest items are at the bottom 
   is uncommitted. If you want it kept even if the container goes away, approve pushing the session
   branch and the lane branches (B1).
 
-(Later sections are added by P1 lanes and the P1 review.)
+E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed on 2026-12-09
+(`docs/phases/p1-core/HANDOFF.md`).
+
+## F. After P2 (2026-12-09)
+
+- [ ] **F1. AWS Bedrock credentials.** During `make record`, Bedrock answered `HTTP 403
+  PermissionDenied` for the planner and judge fallback. The AWS variables in this environment do
+  not grant Bedrock access yet. Until they do, a Mercury outage ends live runs with
+  `ProviderChainExhausted` (replay is unaffected). After you set the credentials, check with
+  `aws bedrock list-inference-profiles --region us-east-1` and a `converse` call on
+  `global.anthropic.claude-haiku-5-5`, then record live Bedrock fixtures.
+- [ ] **F2. `.env.example`.** Still to add: `SIM_STATE_PATH`, `REPLAY_PATH`, `DEBOUNCE_S`,
+  `COOLDOWN_S`, `APPROVAL_CHECK_S`, the verified Haiku profile ID, and a note that `API_KEY` is
+  accepted for `INCEPTION_API_KEY`. The deny rule in `.claude/settings.json` was narrowed to
+  `.env`, `.env.local` and `.env.*.local`, so the next session can edit it.
+- [ ] **F3. Tags.** `p0-contracts` and `p1-start` exist only locally; the session proxy refused
+  tag pushes. Push them from your machine if you want them on GitHub (`git push origin --tags`
+  after fetching), or drop them.
+- [x] **F4. A3 `DryRun.expected`** deferred to P3 (kind reconcile decides). No contract changed
+  in P2.
+

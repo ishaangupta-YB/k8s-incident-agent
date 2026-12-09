@@ -214,3 +214,42 @@ compactions. The incident brief stays outside history because it is fixed once t
 replay). Old recitations cost tokens (about 1k each). Compaction (lane F) summarizes or stubs
 them first. Each recitation is still "rewritten every step" in that every step sends a new one,
 so SCOPE §12 holds.
+
+## ADR-017: Replay mode is a story-checked recording, a demo script and an offline judge
+
+**Status:** accepted (P2). **Context:** `REPLAY=1 make sim` must run the demo with no keys and
+survive `kill -9` and restart. Lane C's replay providers key on the call index within one
+process. After a restart that index starts again at zero, and a recording made against one sim
+has pod names that differ on another. **Decision:** `ReplayPlanner` answers step N with the
+Nth recorded planner response, but only while the request's story signature (alert, tool calls,
+error and edit flags, verify outcomes; no pod names, seqs or costs) matches the recorded
+request's. Otherwise it falls back to `app/llm/demo_script.py`, which reads the request history
+and produces the SCOPE §3 story against the live sim. That includes the NotFound on an evicted pod and
+the re-plan after a failed verify. The judge in replay is `OfflineJudge`, rule based and
+`calibrated=False`, so policy treats it like the Bedrock judge. The sim is a `PersistentSim`
+that is pickled atomically after each call. **Consequences:** Restart and replay are exact for
+the recorded path and still sensible when the operator diverges. Replay judge numbers are not
+Decide numbers. The recording covers only the bad-deploy story; other faults use the script.
+
+## ADR-018: Pre-execution checks fail the action as `precondition` and re-plan
+
+**Status:** accepted (P2). **Context:** SCOPE E5 (stale approval) and E6 (self-healed target).
+**Decision:** After an approval, and after the target lock is taken, `execute_mutation` re-reads
+the target. It fails the action if its generation or revision differ from the approval's
+`target_snapshot` (E5). It skips the action if `pods_ready` already passes (E6). Both append
+`tool.failed(precondition)` with a plain reason ("stale approval: ...", "self-healed: ..."),
+release the locks and return the phase to investigate. The model decides what comes next:
+propose again, or conclude with a note. **Consequences:** No new event types. Both checks are
+off unless `AgentDeps.precheck` is set (`build_services` sets it), so lane A's tests are
+unchanged.
+
+## ADR-019: Debounce and cooldown apply to webhook alerts only
+
+**Status:** accepted (P2). **Context:** The contract says a manual `POST /api/runs` skips
+debounce, and SCOPE E7 asks for a cooldown after a run ends. **Decision:** `POST /api/incidents`
+checks the cooldown first (`COOLDOWN_S`, default 300 s after the latest `finished_at` for the
+fingerprint, from `Store.last_finished_for_fingerprint`), then the 30 s debounce. Both answer
+`debouncing` with `debounce_until`. Manual starts and `/api/sim/faults` skip both. Every path
+dedupes on the fingerprint. **Consequences:** An Alertmanager alert that keeps firing after an
+inconclusive run starts a new run after the cooldown. Debounce windows live in memory, so a
+restart reopens them (safe: it only delays).

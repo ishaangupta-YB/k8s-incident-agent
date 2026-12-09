@@ -20,7 +20,11 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/redact.py` | Secret redaction regexes | P1 lane B | — |
 | `app/llm/` | Translation, Mercury and Bedrock adapters, chain, scripted replay, pricing | P1 lane C | contracts, httpx, anthropic |
 | `app/judge/` | Mercury Decide client, Bedrock judge, judge chain | P1 lane C | contracts, httpx, anthropic |
-| `app/api.py`, `app/main.py` | FastAPI routes, SSE, wiring | P2 | everything |
+| `app/services.py` | `build_services(settings)`: store, backend, registry, planner and judge chains (live, record or replay), annotator, executor. Built once per process | P2 | everything below `api` |
+| `app/agent/judging.py` | `Annotator`: triage at run start, `log_spans` and injection checks after untrusted results | P2 | contracts |
+| `app/tools/backends/sim_persist.py` | `PersistentSim`: the SimCluster pickled after every call, so it survives `kill -9` | P2 | sim |
+| `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
+| `app/api.py`, `app/main.py` | FastAPI routes (SCOPE §9), SSE (`EventHub` fed by store listeners), dedupe, debounce, cooldown, app lifespan, maintenance task, `web/dist` | P2 | everything |
 | `web/` | Operator console (Vite, React, TS, Tailwind, shadcn) | P1 lane D | the HTTP API and event JSON |
 
 Lanes import only `app.contracts` plus their own modules. Where one lane needs another lane's
@@ -73,3 +77,29 @@ decide_approval(run_id, approval_id, decision)   (API, P2)
 The SQL schema is in SCOPE section 7. Event append and snapshot update share one transaction.
 Fold semantics, meaning what each event does to `RunState`, are in `reference/events.md`. Both
 `app/fold.py` and `web/src/lib/fold.ts` implement them.
+
+## Process (P2)
+
+`app.main.create_app()` builds `Services` in the lifespan, then:
+
+1. Registers `EventHub.publish` as a store listener. `Store.append` calls listeners after commit,
+   so SSE never sends an event that could roll back.
+2. Runs `executor.recover_on_startup()`, which re-drives non-terminal runs that are not waiting
+   for an operator.
+3. Starts `maintenance()`. Every `APPROVAL_CHECK_S` (5 s) it expires overdue approvals (E4,
+   reject with a reason). Every second tick it runs recovery again, which picks up runs whose
+   lease had not yet expired at startup.
+
+Starting a run: `POST /api/runs` (manual) and `POST /api/sim/faults` skip debounce. Webhook alerts
+(`POST /api/incidents`) go through the cooldown (`COOLDOWN_S`, 300 s after the last run for the
+fingerprint ended) and then the debounce (`DEBOUNCE_S`, 30 s). All three dedupe on the
+fingerprint: an active run is returned as `existing`.
+
+SSE: `GET /api/runs/{id}/stream` replays from `Last-Event-ID` (or `?last_event_id=`; the header
+wins), then tails the hub. The SSE `id` is the event `seq`, `event` is the event type, and a
+heartbeat comment goes out every `SSE_HEARTBEAT_S`.
+
+Settings added in P2 (env): `SIM_STATE_PATH` (`data/sim.pkl`), `REPLAY_PATH`
+(`tests/fixtures/replay/bad_deploy.jsonl`), `DEBOUNCE_S` (30), `COOLDOWN_S` (300),
+`APPROVAL_CHECK_S` (5). `API_KEY` is read as a fallback for `INCEPTION_API_KEY`. `.env.example`
+does not list them yet: this session's permission rule blocked reading it.

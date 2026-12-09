@@ -87,17 +87,17 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 ## P2 integration
 
 - [x] Merge A, B, C, D with `--no-ff`; tests green after each
-- [ ] main.py wiring and backend selection
-- [ ] api.py all routes, SSE replay and heartbeat
-- [ ] Approval expiry task, 409s
-- [ ] Alert dedupe and debounce
-- [ ] Triage, evidence, injection, evidence_supports, failover events wired
-- [ ] Stale approval and self-healed checks
-- [ ] FastAPI serves web/dist; single-process `make sim`
-- [ ] `scripts/demo_curl.sh`
-- [ ] `make record` and `REPLAY=1`
-- [ ] P2 tests (SCOPE E2 to E7, E21, E31 to E33)
-- [ ] Manual kill -9 with pending approval works
+- [x] main.py wiring and backend selection
+- [x] api.py all routes, SSE replay and heartbeat
+- [x] Approval expiry task, 409s
+- [x] Alert dedupe and debounce
+- [x] Triage, evidence, injection, evidence_supports, failover events wired
+- [x] Stale approval and self-healed checks
+- [x] FastAPI serves web/dist; single-process `make sim`
+- [x] `scripts/demo_curl.sh`
+- [x] `make record` and `REPLAY=1`
+- [x] P2 tests (SCOPE E2 to E7, E21, E31 to E33)
+- [x] Manual kill -9 with pending approval works
 
 ## P3 kind and core
 

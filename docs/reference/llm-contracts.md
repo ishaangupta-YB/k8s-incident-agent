@@ -111,9 +111,24 @@ at $0.02 per 1M. `DecisionResult.calibrated` is True for Decide and False for th
 `llm.failover(role=judge)`. The Bedrock judge sends `LLMRequest(role="judge")` with one strict tool
 whose schema mirrors the questions, and returns `calibrated=False`.
 
+## Tool errors on OpenAI-compatible providers (lane C request C2)
+
+OpenAI-style tool messages have no error flag. The Mercury adapter sends a
+`ToolResultPart(is_error=True)` as a tool message whose content starts with `[tool error] `.
+The Bedrock adapter uses Anthropic's native `is_error`. This is a convention inside the adapter,
+not a contract change.
+
 ## Replay
 
-`ReplayProvider` and `ReplayJudge` key recordings by `(role, call index within that role)` for one
+`REPLAY=1` (P2, ADR-017) wires `app.services.ReplayPlanner` and `app.judge.offline.OfflineJudge`,
+not the per-run `ReplayProvider`. `ReplayPlanner` answers step N with the Nth recorded planner
+response from `REPLAY_PATH` (default `tests/fixtures/replay/bad_deploy.jsonl`), but only while
+`demo_script.story_signature(request)` equals the recorded request's signature. The signature
+covers the alert, tool calls, error and edit flags, and verify outcomes. Otherwise it falls back
+to `app/llm/demo_script.py`, which answers from the request history. `OfflineJudge` is rule
+based and `calibrated=False`.
+
+`ReplayProvider` and `ReplayJudge` (tests and lane C) key recordings by `(role, call index within that role)` for one
 run (neither request type carries a purpose). They do not key on prompt hashes, because the history includes event seqs and
 timestamps that change between recording and replay. A replay that runs out of recordings for a
 key raises `LLMError(dead)`, so the chain shows the failure instead of hanging.

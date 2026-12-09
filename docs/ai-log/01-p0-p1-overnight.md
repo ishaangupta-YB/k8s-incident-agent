@@ -53,4 +53,16 @@ See `docs/NEEDS_INPUT.md` section A and ADR-006 to ADR-016 in `docs/decisions.md
   was told to `git switch -C lane/<name> p1-start` before working; all four did, before making edits.
 - All four lane agents then stopped at the weekly usage limit mid-task. Status was captured in
   `docs/phases/p1-core/STATUS.md` and NEEDS_INPUT E1/E2. Lane code is unmerged and unreviewed.
+- P1 resumed after the limit reset; lanes merged A, B, C, D (`--no-ff`), closeout pushed.
+- P2 in one session. The user pre-approved every change request (decisions in
+  `docs/phases/p2-integration/PLAN.md`). Things the tests caught: event actor `judge` is invalid
+  (used `agent`); the offline judge matched the wrong spans; the dead-provider test had to
+  relabel the replay response as Bedrock; and a `rm -rf` in the record target was blocked, so it
+  now writes to a timestamped directory instead.
+- Review before commit found three gaps, all fixed with tests first: manual `POST /api/runs`
+  was debounced (the contract says it must not be); E7 had no cooldown; and a recorded replay
+  kept answering by step after the operator diverged from the recorded story (ADR-017 story
+  signature). `demo_script` also parsed the brief target wrongly and only worked through its
+  default.
+- Live `make record` with Mercury resolved for $0.0039. Bedrock returned 403 (NEEDS_INPUT F1).
 - More entries are appended as the run continues.

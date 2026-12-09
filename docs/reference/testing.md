@@ -11,6 +11,10 @@ ruff format --check and `tsc --noEmit` in `web/`.
 | `tests/test_config_ids.py` | Chain spec parsing, settings defaults, replay flag, secrets not in repr, ULIDs, tool call ID format, clock |
 | `tests/fixtures/events/build_fixtures.py` | Writes the fixture runs. Every event goes through the contracts, so a broken fixture cannot be written |
 | `tests/fixtures/events/*.jsonl` | `bad_deploy_run.jsonl` (100 events, SCOPE §3 demo) and `injection_run.jsonl` (demo step 8). Lane A folds them, lane D renders them (`VITE_MOCK=1`) |
+| `tests/test_api.py` | Every P2 route through ASGI (no network): dedupe, debounce, cooldown, manual start, 409s, expiry, steer, mode switch, controls, outage, blob scope; `test_sse_replay` runs a real uvicorn |
+| `tests/test_integration.py` | Real store, SimCluster, registry, policy, verifier and loop: the demo story with the demo script and with the recording, recording fallback, E5 stale, E6 self-healed, E21 dead provider, and `test_kill9_pending_approval` (subprocess server, SIGKILL, restart) |
+| `tests/p2_helpers.py` | `services_for(tmp_path, **env)` (replay, tmp DB and sim state, no debounce), `api_client`, `wait_until`, `start_demo_run` |
+| `tests/fixtures/replay/bad_deploy.jsonl` | `make record` output: a live Mercury run of the demo (planner and judge calls). `REPLAY=1` serves it; no credentials (checked) |
 | `tests/fixtures/live/` | Real provider responses recorded on 2026-12-09 (Mercury chat, Decide). Adapter tests replay them. No credentials (a test checks) |
 
 ## Rules
@@ -25,3 +29,5 @@ ruff format --check and `tsc --noEmit` in `web/`.
   tests, and in-memory SQLite (`:memory:` or `tmp_path`) for store tests.
 - Each SCOPE §15 edge case names its test (for example `test_unknown_tool_denied`). Keep those
   names so the table stays a checklist.
+- Re-record the replay fixture with `make record` (needs `API_KEY` or `INCEPTION_API_KEY`;
+  Bedrock is the fallback). Then run `make test`: both demo story tests must pass on it.

@@ -37,3 +37,15 @@ ends in `tool.failed` with one `ToolErrorClass`: `transient`, `permanent`, `not_
 - Models are frozen. Reducers create new objects (`model_copy(update=...)`, see `run-state.md`).
 - Timestamps are `YYYY-MM-DDTHH:MM:SS.mmmZ` (`app/clock.py`). IDs are ULIDs with prefixes
   (`app/ids.py`).
+
+## Conventions decided in P2 (no contract change)
+
+- **Truncation footer (lane B request B2).** When the registry truncates tool output, the hint
+  goes at the end of `ToolResult.content` as one footer line from
+  `app/tools/boundary.truncation_footer`:
+  `[truncated: showing lines 1-200 of 1834; read more with fetch_blob(handle="<id>", offset_line=200)]`.
+  `ToolResult.truncated`, `total_lines` and `shown_lines` carry the same facts as fields.
+- **`get_deployment` and `rollout_history` output is untrusted** (B3). Annotations and change
+  causes are free text, so they are wrapped and get the injection check like logs and events.
+- **`DryRun.expected` is not added** (A3, deferred to P3). Sim reconcile is exact through the
+  idem annotation. The kind backend decides in P3 whether reconcile also needs the image check.
