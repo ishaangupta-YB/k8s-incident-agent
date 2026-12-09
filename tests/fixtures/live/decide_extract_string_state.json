@@ -1,0 +1,55 @@
+{
+  "recorded_at": "2026-12-09",
+  "endpoint": "POST /v1/decisions",
+  "status": 200,
+  "note": "Extract with plain string state. Note undocumented usage.cost and top-level elapsedMs.",
+  "request": {
+    "model": "mercury-decide",
+    "state": "Last State: Terminated Reason: OOMKilled exit code 137 after rollout v2 (ALLOC_MB=256, limit 128Mi)",
+    "questions": {
+      "spans": {
+        "type": "extract",
+        "criteria": {
+          "exit_reason": "why the container exited",
+          "error_signature": "the error message or code"
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "mercury-decide",
+    "answers": {
+      "spans": {
+        "type": "extract",
+        "spans": {
+          "exit_reason": [
+            {
+              "text": "OOMKilled",
+              "start": 31,
+              "end": 40,
+              "confidence": 0.8855
+            }
+          ],
+          "error_signature": [
+            {
+              "text": "137",
+              "start": 51,
+              "end": 54,
+              "confidence": 0.4298
+            }
+          ]
+        },
+        "not_stated": {
+          "exit_reason": 0.1122,
+          "error_signature": 0.5702
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 170,
+      "output_tokens": 0,
+      "cost": 0.0
+    },
+    "elapsedMs": 108.7
+  }
+}

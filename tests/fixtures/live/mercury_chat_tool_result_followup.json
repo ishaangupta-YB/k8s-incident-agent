@@ -1,0 +1,94 @@
+{
+  "recorded_at": "2026-12-09",
+  "endpoint": "POST /v1/chat/completions",
+  "status": 200,
+  "note": "Second turn with our own tool_call id (tc_run_X_1_0) and a role=tool result, without reasoning_details. Accepted. Proves our IDs can be sent as provider IDs.",
+  "request": {
+    "model": "mercury-3",
+    "reasoning_effort": "medium",
+    "messages": [
+      {
+        "role": "user",
+        "content": "List pods in namespace demo"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "tc_run_X_1_0",
+            "type": "function",
+            "function": {
+              "name": "list_pods",
+              "arguments": "{\"ns\": \"demo\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "tc_run_X_1_0",
+        "content": "NAME READY STATUS RESTARTS\napi-7c6d8f9b5-x2k4p 0/1 CrashLoopBackOff 4\nredis-0 1/1 Running 0"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "list_pods",
+          "description": "List pods in a namespace",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ns"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "id": "chatcmpl-69a9b6eb-2687-48d1-8ed9-78412aef5797",
+    "object": "chat.completion",
+    "created": 1796779371,
+    "model": "mercury-3",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here are the pods in the `demo` namespace:\n\n| Name | Ready | Status | Restarts |\n|------|-------|--------|----------|\n| api-7c6d8f9b5-x2k4p | 0/1 | CrashLoopBackOff | 4 |\n| redis-0 | 1/1 | Running | 0 |\n\n**Notable observations:**\n- The `api` pod is in `CrashLoopBackOff` with 4 restarts, meaning it's failing to start and could require investigation (e.g., logs, resource limits, or configuration errors).\n- The `redis-0` pod is healthy and running (1/1 containers ready).",
+          "tool_calls": null,
+          "tool_call_id": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "mrt1_v1_AfnTQmFVeq1FudkSLqxlbkeQWz5QcePVfSORBuoad9eeyi1bjxvHdM2TRzvhAIASe0W70lrrvcKHDz5J",
+              "format": "mercury-v1",
+              "index": 0
+            }
+          ]
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 361,
+      "completion_tokens": 202,
+      "total_tokens": 563,
+      "prompt_tokens_details": {
+        "cached_tokens": 179
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 62
+      }
+    },
+    "warning": null,
+    "reasoning_summary": null
+  }
+}

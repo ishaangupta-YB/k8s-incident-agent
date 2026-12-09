@@ -16,88 +16,88 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P0 frame and contracts
 
-- [ ] `docs/decisions.md` written by me (5 ADRs)
-- [ ] Skeleton: pyproject, Makefile with all targets, `.env.example`, `.gitignore`, `.claude/settings.json`
-- [ ] `web/` Vite React TS with Tailwind and shadcn
-- [ ] `app/contracts/events.py`
-- [ ] `app/contracts/llm.py`
-- [ ] `app/contracts/tools.py`
-- [ ] `app/contracts/api.py`
-- [ ] `tests/fixtures/events/bad_deploy_run.jsonl`
-- [ ] `tests/test_contracts.py`
+- [x] `docs/decisions.md` written by me (5 ADRs). Written by Claude at your request, ADR-001 to ADR-016 (NEEDS_INPUT A4)
+- [x] Skeleton: pyproject, Makefile with all targets, `.env.example`, `.gitignore`, `.claude/settings.json`
+- [x] `web/` Vite React TS with Tailwind and shadcn
+- [x] `app/contracts/events.py`
+- [x] `app/contracts/llm.py`
+- [x] `app/contracts/tools.py`
+- [x] `app/contracts/api.py`
+- [x] `tests/fixtures/events/bad_deploy_run.jsonl`
+- [x] `tests/test_contracts.py`
 - [ ] Tag `p0-contracts`, push
 
 ## P1 lane A runtime
 
-- [ ] store: WAL, tables, transactional append, DuplicateEvent, load, events_since
-- [ ] store: leases, resource locks, blobs
-- [ ] fold: pure reducer for every event type
-- [ ] agent/prompts.py byte-stable system prompt
-- [ ] agent/loop.py step()
-- [ ] agent/context.py minimal with recitation block
-- [ ] runtime: drive, reconcile_inflight, recover_on_startup, approval suspension
-- [ ] test_fold_matches_snapshot
-- [ ] test_crash_mid_mutation_resumes_without_duplicate (deadline 2:30)
-- [ ] test_restart_preserves_pending_approval
-- [ ] test_conclude_requires_verify
-- [ ] test_pause_at_boundary, test_cancel_reports_applied
-- [ ] test_expired_lease_redriven, test_one_mutation_per_turn
-- [ ] Handoff note
+- [x] store: WAL, tables, transactional append, DuplicateEvent, load, events_since
+- [x] store: leases, resource locks, blobs
+- [x] fold: pure reducer for every event type
+- [x] agent/prompts.py byte-stable system prompt
+- [x] agent/loop.py step()
+- [x] agent/context.py minimal with recitation block
+- [x] runtime: drive, reconcile_inflight, recover_on_startup, approval suspension
+- [x] test_fold_matches_snapshot
+- [x] test_crash_mid_mutation_resumes_without_duplicate (deadline 2:30)
+- [x] test_restart_preserves_pending_approval
+- [x] test_conclude_requires_verify
+- [x] test_pause_at_boundary, test_cancel_reports_applied
+- [x] test_expired_lease_redriven, test_one_mutation_per_turn
+- [x] Handoff note
 
 ## P1 lane B tools
 
-- [ ] tools/defs.py all tools with schemas and tiers
-- [ ] tools/registry.py truncation, provenance, dry_run, inverse
-- [ ] SimCluster with bad_deploy_oom, bad_config, redis_zero, image_pull, log_injection, flaky_tools
-- [ ] policy.py per SCOPE section 10
-- [ ] verify.py three criteria with polling
-- [ ] redact.py
-- [ ] kind backend stub
-- [ ] Policy table tests incl. uncalibrated downgrade and edited args
-- [ ] Sim fault tests (right fix passes verify, wrong fix fails)
-- [ ] test_truncation_handle, test_redaction, test_notfound_relists
-- [ ] Handoff note
+- [x] tools/defs.py all tools with schemas and tiers
+- [x] tools/registry.py truncation, provenance, dry_run, inverse
+- [x] SimCluster with bad_deploy_oom, bad_config, redis_zero, image_pull, log_injection, flaky_tools
+- [x] policy.py per SCOPE section 10
+- [x] verify.py three criteria with polling
+- [x] redact.py
+- [x] kind backend stub
+- [x] Policy table tests incl. uncalibrated downgrade and edited args
+- [x] Sim fault tests (right fix passes verify, wrong fix fails)
+- [x] test_truncation_handle, test_redaction, test_notfound_relists
+- [x] Handoff note
 
 ## P1 lane C llm
 
-- [ ] llm/translate.py both directions, ID mapping
-- [ ] llm/mercury.py
-- [ ] llm/bedrock.py
-- [ ] llm/scripted.py ScriptedLLM and RecordingLLM
-- [ ] llm/pricing.py
-- [ ] llm/chain.py retry, dead-mark, circuit breaker, repair retry, failover callback, simulate_outage
-- [ ] judge/decide.py, judge/bedrock_judge.py, judge/chain.py
-- [ ] test_history_roundtrip_both_adapters
-- [ ] test_retry_then_failover, test_dead_provider_failover, test_circuit_breaker, test_all_providers_down_resumable
-- [ ] test_invalid_args_repair_then_failover, test_mercury_usage_both_shapes
-- [ ] test_decide_parses_all_types, test_bedrock_judge_marks_uncalibrated
-- [ ] Handoff note
+- [x] llm/translate.py both directions, ID mapping
+- [x] llm/mercury.py
+- [x] llm/bedrock.py
+- [x] llm/scripted.py ScriptedLLM and RecordingLLM
+- [x] llm/pricing.py
+- [x] llm/chain.py retry, dead-mark, circuit breaker, repair retry, failover callback, simulate_outage
+- [x] judge/decide.py, judge/bedrock_judge.py, judge/chain.py
+- [x] test_history_roundtrip_both_adapters
+- [x] test_retry_then_failover, test_dead_provider_failover, test_circuit_breaker, test_all_providers_down_resumable
+- [x] test_invalid_args_repair_then_failover, test_mercury_usage_both_shapes
+- [x] test_decide_parses_all_types, test_bedrock_judge_marks_uncalibrated
+- [x] Handoff note
 
 ## P1 lane D web
 
-- [ ] lib/events.ts, lib/fold.ts, lib/stream.ts with MockStream
-- [ ] Layout: left panel, timeline, meter and controls, report card
-- [ ] Approval card with diff, edit, reject, countdown, support probability
-- [ ] Evidence highlights, injection badge, provider badges, failover marker
-- [ ] Controls wired (mocked)
-- [ ] Runs list and run detail
-- [ ] `tsc --noEmit` passes
-- [ ] Handoff note
+- [x] lib/events.ts, lib/fold.ts, lib/stream.ts with MockStream
+- [x] Layout: left panel, timeline, meter and controls, report card
+- [x] Approval card with diff, edit, reject, countdown, support probability
+- [x] Evidence highlights, injection badge, provider badges, failover marker
+- [x] Controls wired (mocked)
+- [x] Runs list and run detail
+- [x] `tsc --noEmit` passes
+- [x] Handoff note
 
 ## P2 integration
 
-- [ ] Merge A, B, C, D with `--no-ff`; tests green after each
-- [ ] main.py wiring and backend selection
-- [ ] api.py all routes, SSE replay and heartbeat
-- [ ] Approval expiry task, 409s
-- [ ] Alert dedupe and debounce
-- [ ] Triage, evidence, injection, evidence_supports, failover events wired
-- [ ] Stale approval and self-healed checks
-- [ ] FastAPI serves web/dist; single-process `make sim`
-- [ ] `scripts/demo_curl.sh`
-- [ ] `make record` and `REPLAY=1`
-- [ ] P2 tests (SCOPE E2 to E7, E21, E31 to E33)
-- [ ] Manual kill -9 with pending approval works
+- [x] Merge A, B, C, D with `--no-ff`; tests green after each
+- [x] main.py wiring and backend selection
+- [x] api.py all routes, SSE replay and heartbeat
+- [x] Approval expiry task, 409s
+- [x] Alert dedupe and debounce
+- [x] Triage, evidence, injection, evidence_supports, failover events wired
+- [x] Stale approval and self-healed checks
+- [x] FastAPI serves web/dist; single-process `make sim`
+- [x] `scripts/demo_curl.sh`
+- [x] `make record` and `REPLAY=1`
+- [x] P2 tests (SCOPE E2 to E7, E21, E31 to E33)
+- [x] Manual kill -9 with pending approval works
 
 ## P3 kind and core
 

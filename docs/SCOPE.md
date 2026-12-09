@@ -241,6 +241,9 @@ Each type has a Pydantic payload model in `app/contracts/events.py`. Names follo
 |---|---|
 | `run.created` | alert, mode, budgets, provider chains, agent_version |
 | `run.status_changed` | from, to, reason |
+| `run.phase_changed` | from, to, reason (added in P0: phase moves inside a step, see ADR-008) |
+| `run.mode_changed` | from, to, operator, reason (added in P0: audited mode switch, E33) |
+| `run.control_requested` | pause, resume or cancel, operator, reason (added in P0: audit for §9 lifecycle routes) |
 | `triage.decided` | category with probabilities, severity score, provider, calibrated |
 | `step.started` | step number, phase |
 | `llm.called` | role, provider, model, effort, input, output, cached and reasoning tokens, latency_ms, cost_usd, stop_reason |
@@ -283,8 +286,9 @@ Each type has a Pydantic payload model in `app/contracts/events.py`. Names follo
 | `GET /api/providers` | Chain per role, health, circuit state. |
 | `POST /api/providers/{name}/simulate_outage` | Demo control: force a provider down (sim and dev only). |
 | `POST /api/sim/faults` `{fault}` | Inject a fault in sim mode. |
-| `GET /api/blobs/{id}` | Fetch full tool output behind a truncation handle. |
+| `GET /api/runs/{id}/blobs/{blob_id}` | Fetch full tool output behind a truncation handle. Run-scoped, so one run cannot read another run's blobs (changed in P0, ADR-012). |
 | `GET /api/memory` (extra) | List long-term memories. |
+| `POST /api/runs/{id}/memory/promote` `{proposal_id, operator}` (extra) | "Promote to memory" on the report card (section 13). Added in P0. |
 | `GET /healthz` | Liveness. |
 
 Errors use `{"error": {"code", "message"}}`. Every mutating endpoint takes an `operator` name for the audit trail. No auth in scope.
@@ -400,7 +404,7 @@ Provider quirks the adapters handle:
 | 429, 5xx, timeout, connection reset | retry same provider up to 2 times, full-jitter exponential backoff, honor `Retry-After`; then next provider |
 | 401, 402, 403, 404, DNS or TLS failure | mark provider dead for the process; next provider immediately |
 | 400 invalid request | next provider once; log `llm.failover reason=bad_request`; never loop |
-| Invalid tool call (bad JSON, schema failure, unknown tool) | one repair retry on the same provider with the validation error; then next provider for that step |
+| Invalid tool call (bad JSON, or a registered tool's schema failure) | one repair retry on the same provider with the validation error; then next provider for that step. An unknown tool name is not a provider failure: policy denies it (E13, ADR-011). |
 | 3 consecutive failures | circuit opens 60 s; half-open probe after |
 | All providers failed | run status `failed` with `retryable=true`; operator can resume |
 
@@ -422,7 +426,7 @@ Keep the system prompt and tool list byte-stable for the whole run. No timestamp
 | Incident brief | about 0.5k | alert, triage result; fixed for the run |
 | Recalled memories (extra) | about 1k to 2k | top 3, shown as data with provenance and age |
 | Working history | soft cap about 40k | above cap, replace old tool results with restorable stubs, then compact older turns with the summarizer |
-| Recitation block | about 1k | last user turn: current hypotheses, budget status, queued steer messages; rewritten every step |
+| Recitation block | about 1k | last user turn: current hypotheses, budget status, queued steer messages; rewritten every step (each step sends a new block; earlier blocks stay in history until compaction, ADR-016) |
 
 Tool output is truncated at the tool boundary: top N lines, total count, and a blob handle. Untrusted output is wrapped as `<tool_result source="logs:demo/api" trust="untrusted">`, with control characters stripped. The UI draws a stacked context bar per step.
 
@@ -469,7 +473,7 @@ The demo app is our own small Python image, built for the host architecture and 
 
 ## 15. Observability and cost
 
-Every `llm.called` event carries tokens, latency and `cost_usd` from `app/llm/pricing.py`. The UI rolls these up per run, per step and per provider. Budgets default to 30 steps, $0.50 per run and 10 minutes wall clock. A warning fires at 80%. At 100% the run ends `budget_exceeded`.
+Every `llm.called` event carries tokens, latency and `cost_usd` from `app/llm/pricing.py`. The UI rolls these up per run, per step and per provider. Budgets default to 30 steps, $0.50 per run and 10 minutes wall clock (time spent waiting for the operator is excluded, ADR-014). A warning fires at 80%. At 100% the run ends `budget_exceeded`.
 
 OTel export is an extra: one `invoke_agent` root span per run, `chat {model}` and `execute_tool {tool}` children, exported to Phoenix with one `docker run`. The GenAI conventions are still at Development status, so use `app.*` attributes where a name is uncertain. Tool args and results are captured only behind a flag and after redaction.
 

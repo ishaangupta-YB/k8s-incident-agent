@@ -1,0 +1,91 @@
+{
+  "note": "P0 finding 21: a 38-char tool call id in our format is accepted",
+  "request": {
+    "model": "mercury-3",
+    "reasoning_effort": "medium",
+    "messages": [
+      {
+        "role": "user",
+        "content": "List pods in namespace demo"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "tc_run_01JEX3B7K2Q9V4M8N6P5R0S1T2_30_9",
+            "type": "function",
+            "function": {
+              "name": "list_pods",
+              "arguments": "{\"ns\": \"demo\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "tc_run_01JEX3B7K2Q9V4M8N6P5R0S1T2_30_9",
+        "content": "NAME READY STATUS RESTARTS\napi-7c6d8f9b5-x2k4p 0/1 CrashLoopBackOff 4\nredis-0 1/1 Running 0"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "list_pods",
+          "description": "List pods in a namespace",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ns"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "id": "chatcmpl-b6d9e3f4-609b-4e3a-97db-6c301edebd2f",
+    "object": "chat.completion",
+    "created": 1796781062,
+    "model": "mercury-3",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here are the pods in the `demo` namespace:\n\n| Name | Ready | Status | Restarts |\n|------|-------|--------|----------|\n| api-7c6d8f9b5-x2k4p | 0/1 | CrashLoopBackOff | 4 |\n| redis-0 | 1/1 | Running | 0 |\n\n**Summary:**\n- **api-7c6d8f9b5-x2k4p** \u2014 Pod is in `CrashLoopBackOff` state (0/1 containers ready, 4 restarts). This indicates an issue with the application container that may need investigation.\n- **redis-0** \u2014 Healthy and running (1/1 ready).\n\nWould you like me to look deeper into the crashing `api` pod (e.g., logs or events)?",
+          "tool_calls": null,
+          "tool_call_id": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "mrt1_v1_9k4vGIwiG4S6vBeSvfyygO608ao-RUV-Q6PoWUd4euuLCdvt5UbAVXD2d0fnIDPN1QjCbRD7CXWZAcJw",
+              "format": "mercury-v1",
+              "index": 0
+            }
+          ]
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 374,
+      "completion_tokens": 198,
+      "total_tokens": 572,
+      "prompt_tokens_details": {
+        "cached_tokens": 186
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 24
+      }
+    },
+    "warning": null,
+    "reasoning_summary": null
+  }
+}

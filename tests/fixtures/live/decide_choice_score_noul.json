@@ -1,0 +1,78 @@
+{
+  "recorded_at": "2026-12-09",
+  "endpoint": "POST /v1/decisions",
+  "status": 200,
+  "note": "Triage-style request: choice, score and noul in one call. Took about 1 s.",
+  "request": {
+    "model": "mercury-decide",
+    "state": {
+      "log": "Last State: Terminated Reason: OOMKilled exit code 137 after rollout v2 (ALLOC_MB=256, limit 128Mi)"
+    },
+    "questions": {
+      "cat": {
+        "type": "choice",
+        "criteria": {
+          "bad_rollout": null,
+          "config_error": null,
+          "dependency_down": null,
+          "resource_exhaustion": null,
+          "image_pull": null,
+          "unknown": null
+        }
+      },
+      "sev": {
+        "type": "score",
+        "criteria": [
+          "degraded",
+          "partial outage",
+          "full outage"
+        ]
+      },
+      "ok": {
+        "type": "noul",
+        "instructions": "Is this caused by the latest rollout?"
+      }
+    }
+  },
+  "response": {
+    "model": "mercury-decide",
+    "answers": {
+      "cat": {
+        "type": "choice",
+        "choice": "resource_exhaustion",
+        "probabilities": {
+          "bad_rollout": 0.009483420534816855,
+          "config_error": 0.022749548647186812,
+          "dependency_down": 0.0001631712635895598,
+          "resource_exhaustion": 0.9673353370049252,
+          "image_pull": 0.00010535128589197645,
+          "unknown": 0.0001631712635895598
+        },
+        "confidence": 0.9608024044059102
+      },
+      "sev": {
+        "type": "score",
+        "score": 0.9160463985192182,
+        "legend": {
+          "0": "degraded",
+          "1": "partial outage",
+          "2": "full outage"
+        },
+        "probabilities": {
+          "0": 0.21336758137105966,
+          "1": 0.6572184387386626,
+          "2": 0.12941397989027784
+        },
+        "confidence": 0.48582765810799367
+      },
+      "ok": {
+        "type": "noul",
+        "noul": 0.9796676458410987
+      }
+    },
+    "usage": {
+      "input_tokens": 297,
+      "output_tokens": 3
+    }
+  }
+}
