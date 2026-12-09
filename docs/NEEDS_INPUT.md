@@ -102,4 +102,15 @@ each item records what was done in the meantime. Newest items are at the bottom 
 - **D8. Refusals.** Claude can stop with `stop_reason: "refusal"`. SCOPE §11 does not list it. The
   lane C brief classifies it as `bad_request` (next provider once). Say if you want a different rule.
 
+## E. Phase 1 is paused (read first)
+
+- **E1. All four P1 lane agents stopped on 2026-12-09 at the weekly usage limit** (HTTP 429,
+  resets Dec 13 05:00 UTC). P1 is about half done and nothing is merged. Status per lane, and
+  how to resume, are in `docs/phases/p1-core/STATUS.md`. Your action: after the reset, tell the
+  session to resume the lanes.
+- **E2. The lane work exists only in this container.** It sits on local branches `lane/runtime`,
+  `lane/tools`, `lane/llm`, `lane/web` in worktrees under `.claude/worktrees/`. Lane A's work so far
+  is uncommitted. If you want it kept even if the container goes away, approve pushing the session
+  branch and the lane branches (B1).
+
 (Later sections are added by P1 lanes and the P1 review.)

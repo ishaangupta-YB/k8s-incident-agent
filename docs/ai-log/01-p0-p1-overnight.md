@@ -49,4 +49,8 @@ See `docs/NEEDS_INPUT.md` section A and ADR-006 to ADR-016 in `docs/decisions.md
   the test was updated with a comment.
 - `grep` on `.env.example` was refused by the `.env.*` read-deny rule. The file was not
   touched again (NEEDS_INPUT B5).
+- The Agent tool's isolated worktrees started at `origin/main`, not at `p1-start`. Each lane agent
+  was told to `git switch -C lane/<name> p1-start` before working; all four did, before making edits.
+- All four lane agents then stopped at the weekly usage limit mid-task. Status was captured in
+  `docs/phases/p1-core/STATUS.md` and NEEDS_INPUT E1/E2. Lane code is unmerged and unreviewed.
 - More entries are appended as the run continues.
