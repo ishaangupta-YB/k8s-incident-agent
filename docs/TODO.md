@@ -29,20 +29,20 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P1 lane A runtime
 
-- [ ] store: WAL, tables, transactional append, DuplicateEvent, load, events_since
-- [ ] store: leases, resource locks, blobs
-- [ ] fold: pure reducer for every event type
-- [ ] agent/prompts.py byte-stable system prompt
-- [ ] agent/loop.py step()
-- [ ] agent/context.py minimal with recitation block
-- [ ] runtime: drive, reconcile_inflight, recover_on_startup, approval suspension
-- [ ] test_fold_matches_snapshot
-- [ ] test_crash_mid_mutation_resumes_without_duplicate (deadline 2:30)
-- [ ] test_restart_preserves_pending_approval
-- [ ] test_conclude_requires_verify
-- [ ] test_pause_at_boundary, test_cancel_reports_applied
-- [ ] test_expired_lease_redriven, test_one_mutation_per_turn
-- [ ] Handoff note
+- [x] store: WAL, tables, transactional append, DuplicateEvent, load, events_since
+- [x] store: leases, resource locks, blobs
+- [x] fold: pure reducer for every event type
+- [x] agent/prompts.py byte-stable system prompt
+- [x] agent/loop.py step()
+- [x] agent/context.py minimal with recitation block
+- [x] runtime: drive, reconcile_inflight, recover_on_startup, approval suspension
+- [x] test_fold_matches_snapshot
+- [x] test_crash_mid_mutation_resumes_without_duplicate (deadline 2:30)
+- [x] test_restart_preserves_pending_approval
+- [x] test_conclude_requires_verify
+- [x] test_pause_at_boundary, test_cancel_reports_applied
+- [x] test_expired_lease_redriven, test_one_mutation_per_turn
+- [x] Handoff note
 
 ## P1 lane B tools
 
