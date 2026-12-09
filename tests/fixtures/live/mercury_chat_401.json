@@ -1,0 +1,44 @@
+{
+  "recorded_at": "2026-12-09",
+  "endpoint": "POST /v1/chat/completions",
+  "status": 401,
+  "note": "Bad key. Must mark the provider dead (SCOPE section 11).",
+  "request": {
+    "model": "mercury-3",
+    "reasoning_effort": "medium",
+    "messages": [
+      {
+        "role": "user",
+        "content": "List pods in namespace demo"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "list_pods",
+          "description": "List pods in a namespace",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ns"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "error": {
+      "message": "Incorrect API key provided",
+      "type": "authentication_error",
+      "param": null,
+      "code": "invalid_api_key"
+    }
+  }
+}

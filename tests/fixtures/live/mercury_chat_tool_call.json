@@ -1,0 +1,85 @@
+{
+  "recorded_at": "2026-12-09",
+  "endpoint": "POST /v1/chat/completions",
+  "status": 200,
+  "note": "mercury-3 emits one tool call; arguments is a JSON string; usage uses *_details shape; reasoning_details is undocumented and was NOT sent back in the follow-up turn.",
+  "request": {
+    "model": "mercury-3",
+    "reasoning_effort": "medium",
+    "messages": [
+      {
+        "role": "user",
+        "content": "List pods in namespace demo"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "list_pods",
+          "description": "List pods in a namespace",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ns"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "id": "chatcmpl-46d136fa-17ba-4486-9bcc-b7a74b27d10b",
+    "object": "chat.completion",
+    "created": 1796779242,
+    "model": "mercury-3",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "index": 0,
+              "id": "call_a831b7804f951bb0",
+              "type": "function",
+              "function": {
+                "name": "list_pods",
+                "arguments": "{\"ns\": \"demo\"}"
+              }
+            }
+          ],
+          "tool_call_id": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "mrt1_v1_JmXUtT-nl-pGAEZI4miA9LHniaZYUm_Vfto6rPNW0pwkr3N0e9085jPZculs1_tGr2d2M_HYla87e9Qt",
+              "format": "mercury-v1",
+              "index": 0
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 266,
+      "completion_tokens": 66,
+      "total_tokens": 332,
+      "prompt_tokens_details": {
+        "cached_tokens": 1
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 23
+      }
+    },
+    "warning": null,
+    "reasoning_summary": null
+  }
+}

@@ -16,15 +16,15 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P0 frame and contracts
 
-- [ ] `docs/decisions.md` written by me (5 ADRs)
-- [ ] Skeleton: pyproject, Makefile with all targets, `.env.example`, `.gitignore`, `.claude/settings.json`
-- [ ] `web/` Vite React TS with Tailwind and shadcn
-- [ ] `app/contracts/events.py`
-- [ ] `app/contracts/llm.py`
-- [ ] `app/contracts/tools.py`
-- [ ] `app/contracts/api.py`
-- [ ] `tests/fixtures/events/bad_deploy_run.jsonl`
-- [ ] `tests/test_contracts.py`
+- [x] `docs/decisions.md` written by me (5 ADRs). Written by Claude at your request, ADR-001 to ADR-016 (NEEDS_INPUT A4)
+- [x] Skeleton: pyproject, Makefile with all targets, `.env.example`, `.gitignore`, `.claude/settings.json`
+- [x] `web/` Vite React TS with Tailwind and shadcn
+- [x] `app/contracts/events.py`
+- [x] `app/contracts/llm.py`
+- [x] `app/contracts/tools.py`
+- [x] `app/contracts/api.py`
+- [x] `tests/fixtures/events/bad_deploy_run.jsonl`
+- [x] `tests/test_contracts.py`
 - [ ] Tag `p0-contracts`, push
 
 ## P1 lane A runtime
