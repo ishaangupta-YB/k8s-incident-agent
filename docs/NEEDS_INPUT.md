@@ -154,18 +154,22 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   (2026-12-28) every run is Bedrock-only, so a public-demo run would end as `budget_exceeded`.
   Options for P6: raise that cap to about $0.30, use Haiku 4.5 as the public-demo planner, or keep
   $0.10 and accept it. Not changed now (out of scope for this task).
-- [ ] **F6. Kind RBAC narrower than PHASES P3 task 2.** The task listed `get`, `update`, `patch`
+- [x] **F6. Kind RBAC narrower than PHASES P3 task 2.** The task listed `get`, `update`, `patch`
   on `deployments/scale`. The kind backend scales with a deployment patch (so the idem key lands
   atomically, ADR-021), so `kind/rbac.yaml` does not grant the scale subresource, and
-  `make verify-rbac` checks that it is denied. This matches SCOPE §15 (read rules plus patch on
-  deployments), so only PHASES differed. Confirm the narrower Role, or say if you want the
-  subresource granted anyway (for example for a future HPA-style tool).
-- [ ] **F7. No metrics-server on kind.** `get_metrics(memory_usage_mb)` answers "not available"
-  on kind; `error_rate` comes from access logs and the other two metrics are point-in-time
-  values. Installing metrics-server needs its manifest from GitHub releases (blocked in the
-  build sandbox) and a `metrics.k8s.io` read rule. Decide whether P4 adds it (`make up`
-  optional step) or the kind tier stays without memory metrics. OOMs stay visible through
-  `list_pods` (OOMKilled, exit 137) and events.
+  `make verify-rbac` checks that it is denied. **RESOLVED 2026-12-09: the author chose to keep
+  the Role narrow.** The only rule added since is the pod metrics read for F7 (`metrics.k8s.io`
+  pods, get and list, `demo` only; ADR-022). `make verify-rbac` passes, with the scale
+  subresource, node metrics and other namespaces' metrics denied. No setup or permission is
+  needed from the author.
+- [x] **F7. No metrics-server on kind.** `get_metrics(memory_usage_mb)` answered "not available"
+  on kind. **RESOLVED 2026-12-09 (ADR-022): the author asked for metrics-server wherever it is
+  needed.** `make up` installs metrics-server v0.9.1 (vendored manifest in
+  `kind/metrics-server/`, `--kubelet-insecure-tls` for kind only; `METRICS_SERVER=0` skips it).
+  The agent Role reads pod metrics in `demo`, and `memory_usage_mb` reports the mean MiB with
+  per-pod values (`no sample` for pods that crash faster than the 15 s scrape). Checked live:
+  `make up` from scratch, `make verify-rbac`, and a bad-deploy run on kind that called
+  `memory_usage_mb` and resolved.
 - [x] **F8. Publish the `v0.1-core` tag.** The session proxy cut off the tag push at the end of
   P3. **RESOLVED 2026-12-09: the author pushed the annotated tag from a local clone;
   `git ls-remote --tags origin` shows `v0.1-core` -> `c8d4ce6478b8021c545e34eed332e3cb9c4118e0`,
