@@ -1,0 +1,100 @@
+# Needs your input
+
+Items that need a decision or a credential from you. Nothing here blocked the overnight run:
+each item records what was done in the meantime. Newest items are at the bottom of each section. Tick or reply inline.
+
+## A. Review requests (you asked to see these before they freeze)
+
+- [ ] **A1. RunState fields.** Full list in `docs/phases/p0-contracts/PLAN.md` ("RunState") and
+  `docs/reference/run-state.md`. The contracts were frozen with them because the run could not
+  pause. If you want a field added or renamed, it is one contract-change commit and the lanes
+  rebase (CLAUDE.md "Contract changes").
+- [ ] **A2. LLM canonical types.** See `docs/reference/llm-contracts.md`. Two deliberate
+  deviations from the PHASES sketch need your OK: (1) `Message.role` has no `system`
+  (ADR-006a); (2) failovers travel on `LLMResponse.failovers` instead of an `on_failover`
+  callback (ADR-006b). `Usage` field names are `input_tokens`/`output_tokens`/... instead of
+  `input`/`output`.
+- [ ] **A3. Three added events** (`run.phase_changed`, `run.mode_changed`,
+  `run.control_requested`, ADR-008) and one added route (`POST /api/runs/{id}/memory/promote`).
+  SCOPE §8 and §9 were updated to match.
+- [ ] **A5. Contract changes from the P0 review** (`docs/phases/p0-contracts/REVIEW.md`, before
+  the freeze): `ReasoningPart` and ordered `parts` on responses and `llm.called` (ADR-013); the
+  per-step recitation stored in history (ADR-016); `waiting_s`/`waiting_since` and wait time
+  excluded from the wall-clock budget (ADR-014); policy gets `dry_run` and `has_inverse`, and the
+  operator approves `resolved_args` (ADR-015); unknown tools are denied by policy and not repaired
+  by the chain (ADR-011); blobs are read through the run (ADR-012). SCOPE was edited in the same
+  commit: §9 blob route, §11 invalid-tool row, §12 recitation note, §13 wall clock.
+- [ ] **A4. `docs/decisions.md` was written by Claude**, not by you as PHASES P0 task 1 says. You
+  asked for this in the overnight brief. A reviewer reading the AI log will see that. You may
+  want to rewrite ADR-001 to ADR-005 in your own voice before shipping (PHASES P5 says the
+  design decisions are yours).
+
+## B. Process deviations taken overnight
+
+- [ ] **B1. Commits and pushes.** CLAUDE.md says "propose a commit message and wait for
+  approval; do not push." The overnight brief said not to stop, and the cloud container is
+  ephemeral (unpushed work is lost). Commits were made with the PHASES messages and pushed to
+  the session branch `claude/blissful-hypatia-k3nzuz` only. `main` was not touched.
+- [ ] **B2. Lane branches.** P1 lanes ran as parallel agents on local `lane/*` branches in
+  worktrees. Only the session branch can be pushed, so each lane was merged into it with
+  `--no-ff`, which keeps every lane commit. That is P2 task 1 (merge) done early for
+  preservation only. No P2 wiring was started. Contract change requests and shared-file requests
+  from the handoffs are still open for your P2 decision (PROMPTS "P2 Step 1").
+- [ ] **B3. Tag `p0-contracts`.** Created locally on the P0 contracts commit. See the P0 handoff
+  for whether the push of the tag was accepted.
+- [ ] **B5. The `.env` read-deny rule also blocks `.env.example`.** `Read(./.env.*)` matches it.
+  If you want sessions to maintain `.env.example`, add an allow rule for it, or narrow the deny
+  to `./.env` and `./.env.local`-style names.
+- [ ] **B4. `TODO.md` location.** CLAUDE.md says `TODO.md` at the root, but the file lives at
+  `docs/TODO.md` (your "restructured" commit). It was left there and is ticked there. Say if you
+  want it moved.
+
+## C. Credentials and verifications (pre-flight items)
+
+- [ ] **C1. AWS Bedrock.** Not touched, as you asked. The Claude docs model table (checked
+  2026-12-09) lists `global.anthropic.claude-sonnet-5-5` and `global.anthropic.claude-haiku-5-5`
+  for `bedrock-runtime`. `app/config.py` uses both. **`.env.example` still has a
+  `<verified haiku 5.5 profile id>` placeholder**: the permission rule `Read(./.env.*)` in
+  `.claude/settings.json` also matches `.env.example`, so it was not edited (see B5). Still to do
+  live: confirm both profiles are enabled for your account and region. Run the PHASES pre-flight `aws bedrock list-inference-profiles` and
+  `converse` calls, then record live Bedrock responses in `tests/fixtures/live/`.
+- [x] **C2. Mercury key.** The `API_KEY` in the session env works for `mercury-3` and
+  `mercury-decide`. Live fixtures were recorded (see `tests/fixtures/live/README.md`). The app
+  reads `INCEPTION_API_KEY`. Set it to the same value in your `.env`.
+- [ ] **C3. kind timing.** Docker exists in this container but kind was not measured (P3
+  item).
+- [ ] **C4. Pre-flight items only you can do:** `cleanupPeriodDays: 90`, the public GitHub repo,
+  `docs/TIME_LOG.md`, the claude.ai planning chat export to `docs/ai-log/00-planning.md`.
+
+## D. Facts learned overnight that may change your plan
+
+- **D1. The Mercury API ends 2026-12-28** (19 days from the run date), per Inception's
+  wind-down page. The fallback design already covers this, but evals comparing Mercury and
+  Bedrock (P4 lane G) must run before that date.
+- **D2. Mercury Decide quirks** (ADR-010): extract needs `source` for object state, and mixing
+  extract with other question types timed out with 504 three times in a row. The PHASES pre-flight curl as
+  written returns 422.
+- **D3. Mercury returns an undocumented `reasoning_details` (encrypted) field.** A follow-up turn
+  without it was accepted, and our own tool call IDs were accepted as provider IDs (also a
+  38-character one, `mercury_chat_long_tool_call_id.json`). The adapter keeps the field as a
+  `ReasoningPart` in `parts` but does not send it back. If multi-turn quality on Mercury looks
+  poor in evals, sending it back is the first thing to try (verify that Mercury accepts it).
+- **D4. The Mercury reasoning effort default is documented inconsistently** (schema says medium, guide
+  says low). The chain always sends it explicitly.
+
+- **D5. Bedrock client.** CLAUDE.md names `anthropic.AsyncAnthropicBedrock` (the `bedrock-runtime`
+  endpoint, `global.`-prefixed IDs). Anthropic's docs now recommend `AnthropicBedrockMantle`
+  (the `bedrock-mantle` endpoint, `anthropic.`-prefixed IDs) for models it serves, and both 5.5
+  models are on both. The plan was followed as written. Switching later only changes
+  `app/llm/bedrock.py` and the chain spec strings.
+- **D6. Bedrock prices.** Pricing uses Anthropic list prices (Sonnet 5.5 $2/$10, Haiku 5.5
+  $0.10/$0.50). Bedrock bills its own partner rates (`global.` has no premium, `us.` +10%).
+  Check the AWS pricing page before quoting cost numbers in the README.
+- **D7. Preserved thinking on Bedrock.** Claude 5.5 checks that earlier messages are unchanged
+  when thinking blocks are replayed. Accounts first used on Bedrock after 2026-08-31 get a 400 on a
+  mismatch. ADR-013 and ADR-016 make history append-only and strip blocks at compaction. The
+  first live Bedrock run should confirm there are no 400s on multi-step runs.
+- **D8. Refusals.** Claude can stop with `stop_reason: "refusal"`. SCOPE §11 does not list it. The
+  lane C brief classifies it as `bad_request` (next provider once). Say if you want a different rule.
+
+(Later sections are added by P1 lanes and the P1 review.)

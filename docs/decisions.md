@@ -1,0 +1,216 @@
+# Architecture decisions
+
+Short ADRs, one paragraph each. Newest decisions go at the end. A decision that is reversed later
+keeps its entry and gets a "Superseded by" line.
+
+> **Authorship.** PHASES P0 task 1 says the author writes this file before asking Claude. For the
+> overnight P0+P1 run on 2026-12-09, the author told Claude to write it. ADR-001 to ADR-005
+> restate decisions already made in `docs/SCOPE.md` and `CLAUDE.md`, in Claude's words. ADR-006
+> onward are decisions Claude made while writing the contracts. All of them are open to the
+> author's review (`docs/NEEDS_INPUT.md`).
+
+---
+
+## ADR-001: A hand-rolled agent loop over an append-only event log
+
+**Status:** accepted (P0). **Context:** The console needs an append-only log anyway, for the
+timeline, audit, SSE replay with `Last-Event-ID` and eval traces. A framework such as LangGraph or DBOS
+would bring a second checkpoint store that has to agree with that log. **Decision:** the loop is
+our own code (`app/agent/loop.py`, `app/runtime.py`). The `events` table is the only source of
+truth. State is `fold(events)`, cached as a snapshot written in the same transaction as each
+append. Side effects are written ahead (`tool.started` with an idempotency key), and recovery
+reconciles in-flight mutations against live state instead of re-running code.
+**Consequences:** The timeline, resume, audit export, eval replay and OTel export are all projections of
+one table. We own durability bugs ourselves. The safeguard is the SCOPE §5 fallback: if
+`test_crash_mid_mutation_resumes_without_duplicate` is not green by hour 2:30, the loop internals
+move to a LangGraph `StateGraph` behind the same `RunExecutor` interface, and the log stays as the projection.
+At scale, execution would move to DBOS or Temporal, and the log and idem keys carry over.
+
+## ADR-002: SQLite in WAL mode as the only datastore
+
+**Status:** accepted (P0). **Context:** One process, one grader laptop, `make sim` from a fresh
+clone in under two minutes. **Decision:** one SQLite file holds `runs`, `events`, `resource_locks`,
+`blobs` and later `memories`. WAL mode with `busy_timeout=5000`. Event append and snapshot update
+share one transaction. A unique index on `(run_id, type, idem_key)` turns double-clicked
+approvals and replayed completions into a constraint error, which becomes a 409. Leases give one writer
+per run. **Consequences:** No server to install, and a crash cannot lose an acknowledged event. Single-node
+only. Multi-worker would need Postgres with `SELECT ... FOR UPDATE SKIP LOCKED` (SCOPE §20).
+Blocking sqlite calls are wrapped in `asyncio.to_thread` to keep the request path async.
+
+## ADR-003: Authorization lives in code and RBAC, never in the prompt
+
+**Status:** accepted (P0). **Context:** Tool output is untrusted (logs can carry prompt
+injections), and models can be talked into anything. **Decision:** `app/policy.py` is a pure
+function `evaluate(tool, args, mode, state, judge_confidence, calibrated) -> allow | approve |
+deny`, tested table by table. Run modes are ReadOnly, Review (default) and Autonomous. A static table sets
+the floor and escalators can only raise it. Protected namespaces, one mutation per turn,
+three mutations per run, and "uncalibrated judge downgrades Autonomous" are rules in code. Kubernetes
+RBAC on a dedicated ServiceAccount is the hard boundary if code policy fails. **Consequences:**
+The model cannot change a decision. A denial comes back as an error `tool_result`, so the model
+re-plans instead of looping. The system prompt may *describe* the rules, but it never
+*enforces* them.
+
+## ADR-004: Mercury primary, Bedrock Claude fallback, replay with no keys
+
+**Status:** accepted (P0). **Context:** Inception's Mercury 3 (planner, summarizer) and Mercury
+Decide (judge) are fast and cheap. Their API ends on 2026-12-28 (confirmed in Inception's
+wind-down notice), and graders may run the repo after that. **Decision:** each role is an
+ordered provider chain with Claude on Bedrock last (Sonnet 5.5 planner, Haiku 5.5 summarizer and
+judge). 401, 402, 403, 404, DNS or TLS errors mark a provider dead for the process. 429, 5xx and timeouts retry with
+full-jitter backoff, then fail over. A circuit breaker opens after three consecutive failures.
+Every switch emits `llm.failover`. `REPLAY=1` replays recorded responses, so the app and tests
+need no credentials. **Consequences:** Mercury's end date becomes a tested failure mode (E21)
+instead of an outage. The Bedrock judge reports uncalibrated probabilities, so Autonomous mode
+downgrades to approve when it is in use (E36).
+
+## ADR-005: Sim-first backends behind one interface
+
+**Status:** accepted (P0). **Context:** A real cluster is slow and fragile on a grader laptop,
+and evals need determinism. **Decision:** `ClusterBackend` is one Protocol with two
+implementations. `SimCluster` is seeded, with simulated time and five faults plus flaky tools, and it is the default,
+the test base and the eval base. `KindBackend` calls `kubectl` with argv lists
+under a ServiceAccount kubeconfig (P3). Both implement dry-run, target snapshots for
+reconciliation, and code-based verify checks. **Consequences:** The whole demo, including
+crash recovery and failover, runs in one process with `make sim`. Kind proves that the same code
+drives a real API server with real RBAC. The sim must model the restart trap (`restart_deployment`
+does not fix `bad_deploy_oom`), or that scenario disappears.
+
+---
+
+## ADR-006: Canonical messages have no system role; failovers travel on the response
+
+**Status:** accepted (P0, contracts). **Context:** PHASES sketched `Message.role` with
+`system` and a chain `on_failover` callback. **Decision:** (a) The system prompt exists only in
+`LLMRequest.system`. `Message.role` is `user | assistant | tool`, and a validator enforces which
+parts each role may hold. One channel keeps the system prompt byte-stable and cacheable
+(invariant 10). (b) The chain returns `FailoverNotice`s on `LLMResponse.failovers` (or on
+`ProviderChainExhausted.failovers`), and the loop appends the `llm.failover` events. The chain
+then never needs the store, and failover events are ordered before the `llm.called` they led to.
+**Consequences:** Adapters merge or split tool results per provider. A live failover appears in
+the UI when the call returns, not while the request is still in flight.
+
+## ADR-007: Every tool call ends in exactly one terminal event
+
+**Status:** accepted (P0, contracts). **Context:** Invariant 9 says every `tool_use` gets a
+`tool_result`, including denials, rejections and expiries. **Decision:** each `tool.requested`
+ends in exactly one `tool.completed` or `tool.failed`. Non-success paths are `tool.failed` with an
+`error_class` (`policy`, `rejected`, `expired`, `stale`, `invalid_args`, `guard`,
+`precondition`, `not_found`, ...). `tool.started` is the write-ahead record for READ and MUTATE
+calls. INTERNAL tools skip it. `llm.called` stores the full tool calls the model emitted, so a
+crash between it and `tool.requested` is recoverable without another model call.
+**Consequences:** Invariant 9 can be checked from the log alone (`test_contracts.py` does so
+for the fixtures). The fold can rebuild the transcript exactly.
+
+## ADR-008: Three events added to the SCOPE §8 catalog
+
+**Status:** accepted (P0, contracts). **Decision:** `run.phase_changed` (phase moves inside a
+step: propose, execute, verify, so an explicit event keeps fold trivial), `run.mode_changed`
+(§9 says mode changes are audited, E33) and `run.control_requested` (§9 lifecycle routes take an
+`operator` for the audit trail; pause and cancel take effect only at a boundary, so the UI shows
+"requested"). SCOPE §8 was updated in the same commit. `run.finished` is the only way into a
+terminal status. Resuming a `failed`+`retryable` run is `run.status_changed(failed -> running)`.
+
+## ADR-009: The transcript is part of RunState
+
+**Status:** accepted (P0, contracts). **Context:** The context builder needs canonical history.
+It could re-read events every step or read folded state. **Decision:** `RunState.history:
+list[Message]` is folded from `llm.called` (assistant turns), the tool terminal events (tool
+results, wrapped with `TOOL_RESULT_WRAPPER` including the citing `seq`), `operator.message` when
+delivered, and `context.compacted` (stubs and summary). `queued_messages` holds steer messages
+until an `llm.called` lists them in `delivered_message_seqs`. **Consequences:** One snapshot read
+gives the loop everything (`load(run_id)`), and compaction is deterministic under fold. Snapshots
+are larger (tool output exists in events and in history). That cost is accepted at this scale.
+
+*Amended by ADR-016: the per-step recitation is now stored in history.*
+
+## ADR-010: Judge questions with spans go in their own Decide request
+
+**Status:** accepted (P0, from live probing on 2026-12-09). **Context:** A Decide request that
+mixed `extract` (object state with `source`) with choice, score and noul returned 504
+`upstream_timeout` three times in a row. The same questions split into two requests returned in
+about 1 s and 0.1 s. The PHASES pre-flight curl also omits the required `source`, so it gets a 422. **Decision:**
+`ExtractQ` carries `source` and `threshold`, and the judge client sends extract questions in a
+separate request with a string state. Fixtures recording both behaviours live in
+`tests/fixtures/live/`. **Consequences:** One extra call per `get_logs`. The cost is negligible
+($0.02 per 1M input tokens, output free).
+
+## ADR-011: The chain repairs malformed calls; policy owns unknown tools
+
+**Status:** accepted (P0 review, finding 13). **Context:** SCOPE §11 listed "unknown tool"
+with bad JSON and schema failures under the chain's repair-then-failover rule, while E13 says an
+unregistered tool is denied with a reason. Both cannot own it. **Decision:** The chain repairs
+(once, then fails over) only when the arguments are not valid JSON, or when a *registered*
+tool's arguments fail its schema. A call to an unregistered name passes through as a normal
+`ToolCallPart`. The loop appends `tool.requested`, policy denies it (E13), and the model gets the
+denial as an error `tool_result`. SCOPE §11 row updated. **Consequences:** The audit trail shows
+the attempt (useful for the injection demo, where the planted instruction names
+`delete_namespace`). One provider's quirk can no longer trigger a failover just by naming a
+tool we do not have.
+
+## ADR-012: Blobs are read through the run
+
+**Status:** accepted (P0 review, finding 7). **Decision:** `GET /api/blobs/{id}` became
+`GET /api/runs/{id}/blobs/{blob_id}`, and `BlobStore.get_blob(run_id, blob_id)` takes both ids.
+`fetch_blob` was already run-scoped in SCOPE §10. The route now matches it, so the API cannot
+serve another run's tool output by guessing a ULID. SCOPE §9 updated.
+
+## ADR-013: Assistant turns are stored in provider order, reasoning included
+
+**Status:** accepted (P0 review, finding 1, checked against the Claude API reference on
+2026-12-09). **Context:** Claude Sonnet 5.5 and Haiku 5.5 run "preserved thinking": thinking
+blocks must be passed back unchanged, and the API checks that the system prompt, tools and every
+earlier message are unchanged since a block was produced. A history that keeps only `text` and
+`tool_calls` drops the blocks and can reorder content. Mercury also returns encrypted
+`reasoning_details`. **Decision:** Add `ReasoningPart(provider, model, data)` (assistant messages
+only) and `parts: list[AssistantPart]` on `LLMResponse` and `llm.called`. `parts` holds the exact
+assistant content in provider order. `text` and `tool_calls` stay as derived views (a validator
+checks they agree). Fold rebuilds the assistant message from `parts` when it is set. An adapter
+sends a ReasoningPart back only when provider and model match its own, so after a Mercury ->
+Bedrock failover Claude never sees Mercury blocks. **Consequences:** History stays byte-stable
+for Claude's check. Compaction rewrites earlier messages, so the Bedrock adapter must strip
+reasoning parts: fold drops every ReasoningPart from history when it applies
+`context.compacted`. If Bedrock still answers 400 for a history mismatch, the adapter strips
+every ReasoningPart and retries once, as documented.
+Fake and scripted providers may leave `parts` empty.
+
+## ADR-014: Operator wait time does not count against the wall-clock budget
+
+**Status:** accepted (P0 review, finding 5). **Context:** SCOPE §13 budgets wall clock at 10
+minutes, approvals expire after 10 minutes (E4), and the demo has the operator think for about
+a minute. If waiting counted, a run that waited for one approval could end `budget_exceeded`
+while it was suspended, which contradicts "suspended runs hold no lease". **Decision:**
+`RunState.waiting_since` and `waiting_s` are folded from status changes into and out of
+`paused`, `waiting_approval` and `waiting_input`. The budget counts `now - started_at -
+waiting_s` minus the open wait. **Consequences:** The meter in the UI shows agent time, not
+calendar time. The run report still shows both.
+
+## ADR-015: Policy reads the dry run; the operator approves resolved args
+
+**Status:** accepted (P0 review, findings 2, 3, 11). **Context:** Policy must deny actions with a
+blast radius over one deployment and actions with no inverse, but it is a pure function and
+cannot call the cluster. `rollout_undo` with no `to_revision` means "previous revision", which
+changes if the deployment moves between approval and execution. **Decision:** The loop computes
+`DryRun` (now with `targets`, `pods_affected` and `resolved_args`) and the inverse before calling
+policy, and passes them as keyword arguments. The registry executes `resolved_args`, so the
+operator approves the exact revision. `tool.started` records the `dry_run`, `inverse` and
+`verify_criterion` of the action that actually runs. After an edit these differ from the approval
+card. Reconcile compares the live revision and image with the intended ones, not just the idem
+annotation. **Consequences:** One extra dry-run call per mutation proposal, which policy needed
+anyway.
+
+## ADR-016: History is append-only; the recitation is stored
+
+**Status:** accepted (P0 review, found while writing the lane C brief). **Context:** SCOPE §12
+puts a recitation block (hypotheses, budget status, queued notes) in the last user turn, rewritten
+every step. ADR-009 kept it out of history. So the request for step N+1 no longer contains step
+N's recitation, which sat right before step N's assistant turn. That is an edit to earlier
+messages. Claude 5.5 on Bedrock rejects replayed thinking after such an edit (400 for accounts
+first used after 2026-08-31), and it also breaks the prompt-cache prefix every step.
+**Decision:** `llm.called` carries `recitation`, the exact text sent. Fold appends it to history
+after the delivered operator messages and before the assistant turn. The context builder sends
+`brief + history + new operator messages + new recitation`, so history is append-only between
+compactions. The incident brief stays outside history because it is fixed once triage is done.
+**Consequences:** History matches what the model saw byte for byte (useful for audit and
+replay). Old recitations cost tokens (about 1k each). Compaction (lane F) summarizes or stubs
+them first. Each recitation is still "rewritten every step" in that every step sends a new one,
+so SCOPE §12 holds.
