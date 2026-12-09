@@ -16,7 +16,9 @@ land after the caller has moved on.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
@@ -37,6 +39,8 @@ from app.contracts.events import (
 )
 from app.fold import fold
 from app.ids import new_blob_id
+
+log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -123,6 +127,26 @@ class Store:
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.executescript(SCHEMA)
         self._cache: dict[str, RunState] = {}
+        self._listeners: list[Callable[[Event], None]] = []
+
+    # -- listeners -------------------------------------------------------------------------
+
+    def add_listener(self, fn: Callable[[Event], None]) -> None:
+        """Call ``fn(event)`` on the event loop after each committed append (the SSE tail).
+        Listeners must not block; an exception in one is logged and never fails the append."""
+        self._listeners.append(fn)
+
+    def remove_listener(self, fn: Callable[[Event], None]) -> None:
+        with contextlib.suppress(ValueError):
+            self._listeners.remove(fn)
+
+    def _notify(self, e: Event) -> Event:
+        for fn in list(self._listeners):
+            try:
+                fn(e)
+            except Exception:
+                log.exception("store_listener_failed run_id=%s seq=%s", e.run_id, e.seq)
+        return e
 
     # -- plumbing --------------------------------------------------------------------------
 
@@ -292,7 +316,7 @@ class Store:
     ) -> Event:
         """Insert the ``runs`` row and append ``run.created`` in one transaction."""
         p = self._payload(EventType.RUN_CREATED, payload)
-        return await self._run(self._create_run, run_id, p, actor)
+        return self._notify(await self._run(self._create_run, run_id, p, actor))
 
     def _append(
         self, run_id: str, type_: EventType, actor: str, payload: Payload, idem_key: str | None
@@ -330,7 +354,7 @@ class Store:
         one transaction. Raises ``DuplicateEvent`` on the idem-key unique index."""
         type_ = EventType(type)
         p = self._payload(type_, payload)
-        return await self._run(self._append, run_id, type_, actor, p, idem_key)
+        return self._notify(await self._run(self._append, run_id, type_, actor, p, idem_key))
 
     async def load(self, run_id: str) -> RunState:
         """The snapshot plus a fold of any events newer than it (normally none)."""
@@ -354,6 +378,19 @@ class Store:
                 f"SELECT id FROM runs WHERE alert_fingerprint=? AND {_NOT_TERMINAL_SQL} "
                 "ORDER BY created_at DESC LIMIT 1",
                 (fingerprint, *_TERMINAL),
+            ).fetchone()
+            return row[0] if row else None
+
+        return await self._run(go)
+
+    async def last_finished_for_fingerprint(self, fingerprint: str) -> str | None:
+        """Latest ``finished_at`` of a terminal run with this fingerprint (E7 cooldown)."""
+
+        def go() -> str | None:
+            row = self._conn.execute(
+                "SELECT MAX(json_extract(snapshot, '$.finished_at')) FROM runs "
+                "WHERE alert_fingerprint=? AND json_extract(snapshot, '$.terminal')",
+                (fingerprint,),
             ).fetchone()
             return row[0] if row else None
 

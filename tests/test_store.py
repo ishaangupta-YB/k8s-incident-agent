@@ -225,3 +225,34 @@ async def test_list_runs_and_fingerprint_lookup(store: Store) -> None:
     await store.append(RUN, "run.finished", "agent", {"outcome": "inconclusive"})
     assert await store.active_run_for_fingerprint("fp_test") is None
     assert await store.recoverable_runs() == []  # terminal runs are never re-driven
+
+
+async def test_last_finished_for_fingerprint(store: Store) -> None:
+    """E7 cooldown: the latest ``finished_at`` among terminal runs of a fingerprint."""
+    assert await store.last_finished_for_fingerprint("fp_test") is None  # still active
+    fin = await store.append(RUN, "run.finished", "agent", {"outcome": "inconclusive"})
+    assert await store.last_finished_for_fingerprint("fp_test") == fin.ts
+    assert await store.last_finished_for_fingerprint("fp_other") is None
+
+
+async def test_listeners_see_every_committed_event_in_order(store: Store) -> None:
+    """P2: the SSE tail is fed by the store's append listeners, after commit only."""
+    seen: list[tuple[str, int, str]] = []
+    store.add_listener(lambda e: seen.append((e.run_id, e.seq, e.type.value)))
+    await store.create_run("run_L", created_payload())
+    await store.set_control("run_L", "pause", operator="alice")
+    with pytest.raises(ValidationError):
+        await store.append("run_L", EventType.RUN_STATUS_CHANGED, "system", {"bogus": 1})
+    assert seen == [
+        ("run_L", 1, "run.created"),
+        ("run_L", 2, "run.control_requested"),
+    ]
+
+
+async def test_a_failing_listener_does_not_break_appends(store: Store) -> None:
+    def boom(_e: object) -> None:
+        raise RuntimeError("listener bug")
+
+    store.add_listener(boom)
+    await store.create_run("run_M", created_payload())
+    assert (await store.load("run_M")).seq == 1
