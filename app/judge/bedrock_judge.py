@@ -1,8 +1,9 @@
 """Fallback judge: Claude Haiku on Bedrock answering the same questions through one strict tool.
 
-- One ``strict: true`` tool whose input schema mirrors the questions; ``tool_choice`` auto
-  plus an instruction to call it (a forced call skips thinking on Haiku 5.5), and a check that
-  the call happened (``tool_choice="required"`` in the canonical request does exactly that).
+- One ``strict: true`` tool whose input schema mirrors the questions, an instruction to call
+  it, and ``tool_choice="required"`` in the canonical request. The adapter sends that as a
+  forced call (``any``) on models that accept it with thinking off (Haiku 4.5, the default),
+  else as ``auto``, and checks that the call happened either way.
 - Probabilities are the model's own statements, so results are ``calibrated=False``. Policy
   relies on this flag to downgrade Autonomous to approval (E36).
 - Extract spans: the model quotes text; offsets come from ``str.find`` on the source text and

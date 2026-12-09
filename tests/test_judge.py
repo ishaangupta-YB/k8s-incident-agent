@@ -338,7 +338,7 @@ def test_factory_builds_default_chains_without_credentials() -> None:
     planner = build_chain("planner", settings)
     assert [(p.name, p.model) for p in planner.providers] == [
         ("mercury", "mercury-3"),
-        ("bedrock", "global.anthropic.claude-sonnet-5-5"),
+        ("bedrock", "global.anthropic.claude-sonnet-4-6"),
     ]
     assert build_chain("summarizer", settings).providers[0].effort == "instant"  # type: ignore[attr-defined]
     judges = build_judge_chain(settings)

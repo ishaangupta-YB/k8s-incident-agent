@@ -45,3 +45,35 @@ def test_haiku_long_context_prices() -> None:
 
 def test_unknown_model_costs_zero() -> None:
     assert cost(Usage(input_tokens=10, output_tokens=10), "scripted") == 0.0
+
+
+@pytest.mark.parametrize(
+    ("model", "base"),
+    [
+        ("global.anthropic.claude-haiku-4-5-20251001-v1:0", "claude-haiku-4-5"),
+        ("global.anthropic.claude-opus-4-5-20251101-v1:0", "claude-opus-4-5"),
+        ("us.anthropic.claude-opus-4-6-v1", "claude-opus-4-6"),
+        ("global.anthropic.claude-sonnet-4-6", "claude-sonnet-4-6"),
+    ],
+)
+def test_normalize_strips_bedrock_date_and_version(model: str, base: str) -> None:
+    assert normalize_model(model)[0] == base
+    assert base in PRICES
+
+
+@pytest.mark.parametrize(
+    ("model", "rates"),
+    [
+        # (input, output, cache read, 5-minute cache write) per MTok, Anthropic list prices
+        ("global.anthropic.claude-haiku-4-5-20251001-v1:0", (1.0, 5.0, 0.10, 1.25)),
+        ("global.anthropic.claude-sonnet-4-6", (3.0, 15.0, 0.30, 3.75)),
+        ("global.anthropic.claude-opus-4-6-v1", (5.0, 25.0, 0.50, 6.25)),
+        ("global.anthropic.claude-opus-4-5-20251101-v1:0", (5.0, 25.0, 0.50, 6.25)),
+    ],
+)
+def test_claude_4x_costs(model: str, rates: tuple[float, float, float, float]) -> None:
+    i, o, r, w = rates
+    u = Usage(input_tokens=1_300, cached_tokens=1_000, cache_write_tokens=200, output_tokens=40)
+    expected = (100 * i + 1000 * r + 200 * w + 40 * o) / 1e6
+    assert cost(u, model) == pytest.approx(expected)
+    assert cost(u, model.replace("global.", "us.", 1)) == pytest.approx(expected * 1.1)
