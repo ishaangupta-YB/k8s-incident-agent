@@ -60,18 +60,18 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P1 lane C llm
 
-- [ ] llm/translate.py both directions, ID mapping
-- [ ] llm/mercury.py
-- [ ] llm/bedrock.py
-- [ ] llm/scripted.py ScriptedLLM and RecordingLLM
-- [ ] llm/pricing.py
-- [ ] llm/chain.py retry, dead-mark, circuit breaker, repair retry, failover callback, simulate_outage
-- [ ] judge/decide.py, judge/bedrock_judge.py, judge/chain.py
-- [ ] test_history_roundtrip_both_adapters
-- [ ] test_retry_then_failover, test_dead_provider_failover, test_circuit_breaker, test_all_providers_down_resumable
-- [ ] test_invalid_args_repair_then_failover, test_mercury_usage_both_shapes
-- [ ] test_decide_parses_all_types, test_bedrock_judge_marks_uncalibrated
-- [ ] Handoff note
+- [x] llm/translate.py both directions, ID mapping
+- [x] llm/mercury.py
+- [x] llm/bedrock.py
+- [x] llm/scripted.py ScriptedLLM and RecordingLLM
+- [x] llm/pricing.py
+- [x] llm/chain.py retry, dead-mark, circuit breaker, repair retry, failover callback, simulate_outage
+- [x] judge/decide.py, judge/bedrock_judge.py, judge/chain.py
+- [x] test_history_roundtrip_both_adapters
+- [x] test_retry_then_failover, test_dead_provider_failover, test_circuit_breaker, test_all_providers_down_resumable
+- [x] test_invalid_args_repair_then_failover, test_mercury_usage_both_shapes
+- [x] test_decide_parses_all_types, test_bedrock_judge_marks_uncalibrated
+- [x] Handoff note
 
 ## P1 lane D web
 
