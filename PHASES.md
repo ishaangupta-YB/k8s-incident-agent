@@ -1,0 +1,401 @@
+# Build phases
+
+Seven phases. Phases 1 and 4 run lanes in parallel, each in its own git worktree with its own Claude Code session. Every other phase is one session on `main`.
+
+| Phase | Mode | Time | Ends with |
+|---|---|---|---|
+| Pre-flight | you, no code | 30 to 45 min, logged separately | tools installed, model IDs verified, fixtures recorded |
+| P0 Frame and contracts | one session on `main` | 45 min | contracts frozen, tag `p0-contracts` |
+| P1 Core lanes A, B, C, D | four worktrees in parallel | 1 h 45 min | four lane branches with passing tests and handoff notes |
+| P2 Integration | one session on `main` | 1 h | full sim run through API and UI, crash-resume demo works |
+| P3 Kind tier and ship core | one session on `main` | 45 min | tag `v0.1-core` |
+| P4 Extras lanes E, F, G, H | four worktrees in parallel | 2 h | merged extras |
+| P5 Ship | one session on `main` | 45 min | README, ADRs, AI log, demo video, tag `v1.0` |
+| P6 Deploy (optional) | one session | 45 min to 1 h | public sim-mode console |
+
+Core ends near hour 4.25. If the take-home is due sooner, ship after P3 and list P4 under "what's next".
+
+---
+
+## Pre-flight (before the clock)
+
+Do this yourself. It is setup, not build time. Log it in the time log as pre-flight.
+
+### Install
+
+- `uv`, Python 3.12, Node 20 or newer, `pnpm` or `npm`
+- Docker Desktop with at least 6 GB memory for kind
+- `kind`, `kubectl`
+- AWS CLI v2, logged in with a profile that has Bedrock access
+- Claude Code
+
+### Claude Code settings
+
+In `~/.claude/settings.json` add `"cleanupPeriodDays": 90` so transcripts survive past 30 days.
+
+In the repo, `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)"]
+  }
+}
+```
+
+### Verify models (save every response)
+
+```bash
+aws bedrock list-inference-profiles --region us-east-1 \
+  --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'claude')].inferenceProfileId"
+
+aws bedrock-runtime converse --region us-east-1 \
+  --model-id global.anthropic.claude-sonnet-5-5 \
+  --messages '[{"role":"user","content":[{"text":"Reply with one word: ok"}]}]'
+```
+
+Repeat the converse call with the Haiku 5.5 profile ID you found. Write both IDs down.
+
+```bash
+curl https://api.inceptionlabs.ai/v1/chat/completions \
+  -H "Authorization: Bearer $INCEPTION_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"mercury-3","reasoning_effort":"medium","messages":[{"role":"user","content":"List pods in namespace demo"}],
+       "tools":[{"type":"function","function":{"name":"list_pods","parameters":{"type":"object","properties":{"ns":{"type":"string"}},"required":["ns"]}}}]}'
+
+curl https://api.inceptionlabs.ai/v1/decisions \
+  -H "Authorization: Bearer $INCEPTION_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"mercury-decide","state":{"log":"OOMKilled exit code 137 after rollout v2"},
+       "questions":{"cat":{"type":"choice","criteria":{"bad_rollout":null,"config_error":null}},
+                    "sev":{"type":"score","criteria":["degraded","partial outage","full outage"]},
+                    "ok":{"type":"noul","instructions":"Is this caused by the latest rollout?"},
+                    "spans":{"type":"extract","criteria":{"exit_reason":"why the container exited"}}}}'
+```
+
+Save the four JSON responses. They become the first replay fixtures and the source of truth for adapter parsing.
+
+### Measure kind
+
+`kind create cluster --name probe`, note the time and Docker memory, then `kind delete cluster --name probe`.
+
+### Repo
+
+```bash
+mkdir k8s-incident-agent && cd k8s-incident-agent && git init -b main
+mkdir -p docs/ai-log/raw
+# copy CLAUDE.md, TODO.md, docs/SCOPE.md, docs/PHASES.md, docs/PROMPTS.md from this plan
+# put the saved API responses in tests/fixtures/live/
+```
+
+Create the public GitHub repo now, empty. Start `docs/TIME_LOG.md` with wall-clock times.
+
+**AI log honesty.** The planning that produced these files happened in a claude.ai conversation. Export it into `docs/ai-log/00-planning.md`. The brief asks for the complete interaction log, and a reviewer who finds a polished CLAUDE.md with no planning transcript will assume one was hidden.
+
+---
+
+## P0: Frame and contracts
+
+**Mode.** One Claude Code session on `main`. You steer closely. Plan mode first.
+
+**Goal.** A runnable empty skeleton and frozen interfaces, so four lanes can build without touching each other.
+
+### Tasks
+
+1. Write `docs/decisions.md` yourself, in your own words, before asking Claude anything. Five short ADRs: hand-rolled loop over event log, SQLite, policy outside the model with run modes, Mercury primary with Bedrock fallback and replay, sim-first backends. One paragraph each. Claude may critique, not write.
+2. Scaffold: `pyproject.toml` (fastapi, uvicorn, pydantic, httpx, anthropic[bedrock], sse-starlette, pytest, pytest-asyncio, ruff), `Makefile` with every target from CLAUDE.md (unimplemented ones print "not yet"), `.env.example`, `.gitignore`, `web/` created with Vite React TS template plus Tailwind and shadcn init.
+3. Write `app/contracts/`:
+
+`events.py`
+- `EventType` string enum with every type in SCOPE section 8.
+- One Pydantic payload model per type. `Event(run_id, seq, type, actor, payload, ts, idem_key)`.
+- `RunStatus`, `RunPhase`, `RunMode` enums.
+- `RunState` model: status, phase, mode, step, hypotheses, pending_approval, mutations, last_verify, usage totals, budgets, queued_messages, provider health snapshot, terminal flag.
+
+`llm.py`
+- Parts: `TextPart(text)`, `ToolCallPart(id, name, args: dict)`, `ToolResultPart(call_id, content: str, is_error: bool)`.
+- `Message(role: system|user|assistant|tool, parts: list[Part])`.
+- `ToolSpec(name, description, json_schema)`.
+- `LLMRequest(role: planner|summarizer, system: str, messages, tools, max_tokens, effort: str | None)`.
+- `Usage(input, output, cached, reasoning)`.
+- `LLMResponse(text, tool_calls, stop_reason, usage, provider, model, latency_ms, cost_usd)`.
+- `LLMError(kind: retryable|dead|bad_request|invalid_output, status, message)`.
+- `Protocol LLMProvider: name: str; async def complete(req) -> LLMResponse`.
+- `Question` types: `NoulQ`, `ChoiceQ`, `ScoreQ`, `ExtractQ`. `DecisionAnswer` per type. `DecisionResult(answers, provider, calibrated: bool, usage, latency_ms, cost_usd)`.
+- `Protocol Judge: async def decide(state: str | dict, questions: dict[str, Question]) -> DecisionResult`.
+
+`tools.py`
+- `Tier` enum: READ, INTERNAL, MUTATE_REVERSIBLE.
+- `ToolDef(name, description, args_model, tier, untrusted_output: bool, default_verify: VerifyCriterion | None)`.
+- `ToolResult(ok, content, truncated, blob_id, total_lines, error_class)`.
+- `DryRun(diff: str, blast_radius: str)`, `Inverse(tool, args)`.
+- `VerifyCriterion` union: `pods_ready`, `restarts_stable_for(seconds)`, `error_rate_below(x)`.
+- `Protocol ClusterBackend` with one async method per tool, plus `dry_run(tool, args)`, `snapshot_target(tool, args)` for reconciliation, `check(criterion, target)`.
+- `PolicyDecision(kind: allow|approve|deny, tier, reasons)`.
+
+`api.py`
+- Request and response models for every route in SCOPE section 9.
+
+4. Write fixtures: `tests/fixtures/events/bad_deploy_run.jsonl`, a hand-written sequence of about 40 events covering one full run with an approval, a failover and a verify. Lane D builds the UI from this file.
+5. Write `tests/test_contracts.py`: every event payload model round-trips JSON; the fixture file parses.
+6. Commit, tag `p0-contracts`, push.
+
+### Done when
+
+- `make test` and `make lint` pass.
+- `uv run python -c "import app.contracts"` works.
+- `docs/decisions.md` exists in your words.
+
+### Commits
+
+1. `docs: problem framing, decisions, CLAUDE.md, scope (written before code)`
+2. `chore: project skeleton, Makefile, web scaffold`
+3. `feat(contracts): events, llm, tools, api contracts and fixture run`
+
+---
+
+## P1: Core lanes (parallel)
+
+Create worktrees from `p0-contracts`:
+
+```bash
+git worktree add ../k8s-incident-agent-runtime -b lane/runtime p0-contracts
+git worktree add ../k8s-incident-agent-tools   -b lane/tools   p0-contracts
+git worktree add ../k8s-incident-agent-llm     -b lane/llm     p0-contracts
+git worktree add ../k8s-incident-agent-web     -b lane/web     p0-contracts
+```
+
+Open one terminal and one Claude Code session per worktree. Lane A is the critical path, so steer it most. If four sessions spread your attention too thin, start A, B and C first and start D when B is past its first commit.
+
+### File ownership
+
+A lane edits only its own paths. Shared files (`Makefile`, `pyproject.toml`) get changes only through a note in the handoff, applied during P2.
+
+| Lane | Owns |
+|---|---|
+| A runtime | `app/store.py`, `app/fold.py`, `app/runtime.py`, `app/agent/`, `tests/test_store.py`, `tests/test_fold.py`, `tests/test_runtime.py`, `tests/test_loop.py` |
+| B tools | `app/tools/`, `app/policy.py`, `app/verify.py`, `app/redact.py`, matching tests |
+| C llm | `app/llm/`, `app/judge/`, matching tests, `tests/fixtures/live/` |
+| D web | `web/` only |
+
+Lanes depend only on `app/contracts/`. Where a lane needs another lane's piece, it uses a fake that implements the contract.
+
+### Lane A: runtime
+
+**Goal.** Event store, fold, the agent loop and crash recovery, tested with `ScriptedLLM`-style fakes and a fake backend.
+
+Tasks:
+1. `store.py`: open SQLite in WAL mode with `busy_timeout=5000`. Create tables from SCOPE section 7. `append(run_id, type, actor, payload, idem_key=None) -> Event` updates snapshot and `last_seq` in the same transaction. Raises `DuplicateEvent` on the unique index. `load(run_id) -> RunState` reads the snapshot and folds any events after `last_seq`. `events_since(run_id, seq)`. Lease acquire, heartbeat, release. Resource locks. Blobs.
+2. `fold.py`: pure reducer, one handler per event type.
+3. `agent/loop.py`: one `step(state) -> None` following the loop in SCOPE section 5 and the pseudocode below. Uses injected `LLMProvider`, `Judge`, `ClusterBackend`, `policy.evaluate`. Lane A uses simple fakes for all four.
+4. `agent/prompts.py`: system prompt, byte-stable. States the tools, the phases, "do not repeat a denied action unchanged", "call conclude with inconclusive when evidence does not support any hypothesis".
+5. `agent/context.py`: builds `LLMRequest` from state. In P1 only the recitation block and truncation awareness. Full budgets come in P4 lane F.
+6. `agent/budgets.py`, `agent/loop_detector.py`: minimal versions, finished in P4 lane E.
+7. `runtime.py`: `RunExecutor.drive(run_id)` with lease; `reconcile_inflight(state)`; `recover_on_startup()` re-drives runs with expired leases and status `running`; approval suspension returns without blocking; `decide_approval()` appends `approval.decided` and re-drives.
+
+```python
+async def drive(run_id):
+    async with store.lease(run_id, owner=WORKER_ID):
+        state = store.load(run_id)
+        await reconcile_inflight(state)
+        while not state.terminal:
+            ctl = store.control(run_id)
+            if ctl.cancel_requested: return finish(run_id, "cancelled")
+            if ctl.pause_requested:  return set_status(run_id, "paused")
+            if state.status in ("waiting_approval", "waiting_input"): return
+            if cap := budgets.exceeded(state): return finish(run_id, "budget_exceeded", cap)
+            if loop_detector.tripped(state): state = nudge_or_stop(state)
+            await loop.step(state)
+            state = store.load(run_id)
+```
+
+Required tests:
+- `test_fold_matches_snapshot` (property-style over random valid event sequences)
+- `test_duplicate_approval_409` (store level `DuplicateEvent`)
+- `test_crash_mid_mutation_resumes_without_duplicate`: simulate a crash after `tool.started`, before `tool.completed`; restart; assert exactly one mutation applied and a `tool.completed(reconciled=true)`.
+- `test_restart_preserves_pending_approval`
+- `test_conclude_requires_verify`
+- `test_pause_at_boundary`, `test_cancel_reports_applied`
+- `test_expired_lease_redriven`
+- `test_one_mutation_per_turn` (with a fake policy)
+
+**Deadline rule.** If the crash-resume test is not green by clock 2:30, stop and switch the loop internals to LangGraph (see SCOPE section 5). Note it in the handoff and `docs/decisions.md`.
+
+Commits: `feat(store): append-only event log with transactional snapshots`, `feat(fold): pure reducer with snapshot property test`, `feat(agent): reducer loop and run state machine`, `feat(runtime): leases, reconcile_inflight, startup recovery`.
+
+### Lane B: tools, policy, verify
+
+**Goal.** Tool registry, SimCluster with five faults, the policy engine and code-based verify.
+
+Tasks:
+1. `tools/defs.py`: every tool in SCOPE section 10 with a Pydantic args model, tier, `untrusted_output`, default verify criterion.
+2. `tools/registry.py`: lookup, JSON schema export as `ToolSpec`, `dry_run()` and `inverse()` dispatch, truncation at the boundary (top 200 lines, total count, blob), provenance wrapper for untrusted output.
+3. `tools/backends/sim.py`: `SimCluster(seed)` with deployments `api` and `redis` in `demo`, plus a distractor `worker`. Revisions, pods, events, logs, metrics over simulated time. Faults: `bad_deploy_oom`, `bad_config`, `redis_zero`, `image_pull`, `log_injection`, plus a `flaky_tools` toggle (30% timeouts). Mutations change state so verify can pass or fail. `restart_deployment` does not fix `bad_deploy_oom`, which drives the restart-trap scenario.
+4. `policy.py`: `evaluate(tool, args, mode, state, judge_confidence, calibrated) -> PolicyDecision` exactly as SCOPE section 10.
+5. `verify.py`: run a criterion against the backend with polling and timeout. `restarts_stable_for(seconds)` holds only if restart count stays flat for the whole window.
+6. `redact.py`: regex redaction for AWS keys, bearer tokens, private keys, emails, IPv4, generic `key=`/`token=`/`password=` pairs.
+7. Stub `tools/backends/kind.py` with the same class and `NotImplementedError` bodies. P3 fills it.
+
+Required tests:
+- Policy table tests for every mode by tier, protected namespaces, unknown tool, one mutation per turn, max 3 mutations, uncalibrated downgrade (`test_uncalibrated_downgrades`), edited args re-checked.
+- SimCluster: each fault produces the expected symptoms; correct fix plus verify passes; wrong fix plus verify fails.
+- `test_truncation_handle`, `test_redaction`, `test_notfound_relists` (sim returns NotFound when a pod is replaced mid-query).
+
+Commits: `feat(tools): typed registry with tiers, dry-run and inverse`, `feat(sim): seeded SimCluster with five faults`, `feat(policy): pure policy engine with run modes`, `feat(verify): code-based verify criteria`.
+
+### Lane C: providers and judge
+
+**Goal.** Mercury, Bedrock and scripted providers behind one chain with failover, plus the judge chain.
+
+Tasks:
+1. `llm/translate.py`: canonical to OpenAI chat format and back; canonical to Anthropic messages format and back. Map our tool IDs to provider IDs. Merge consecutive same-role messages for Anthropic. Put tool results in a user turn for Anthropic and in `role: tool` messages for OpenAI.
+2. `llm/mercury.py`: `httpx.AsyncClient`, `/chat/completions`, `reasoning_effort` from the request, no temperature, parse tool call argument strings, read usage from both shapes, map HTTP errors to `LLMError` kinds per SCOPE section 11.
+3. `llm/bedrock.py`: `anthropic.AsyncAnthropicBedrock(aws_region=...)`, model ID from env, no temperature or top_p, cache points on system and tools, usage including cache read tokens.
+4. `llm/scripted.py`: `ScriptedLLM` that returns responses from a list or a recorded JSONL keyed by request hash; `RecordingLLM` wrapper that writes live responses for `make record`.
+5. `llm/pricing.py`: price table per model, `cost(usage, model)`. Mark Mercury prices as promotional with the date checked.
+6. `llm/chain.py`: `ProviderChain(role, providers)` with per-provider retry and full-jitter backoff, dead-marking, circuit breaker (3 failures, 60 s open, half-open probe), invalid-output repair retry then failover, `on_failover` callback so the loop can append `llm.failover`. `simulate_outage(name)` for the demo.
+7. `judge/decide.py`: Mercury Decide client building the four question types; image parts as base64 data URLs only. `calibrated=True`.
+8. `judge/bedrock_judge.py`: same `Judge` protocol using Haiku with a forced tool whose schema mirrors the answer types; returns probabilities as the model states them with `calibrated=False`.
+9. `judge/chain.py`: judge failover with the same rules.
+
+Required tests (no network, use `httpx.MockTransport` and a stubbed Bedrock client):
+- `test_history_roundtrip_both_adapters`
+- `test_retry_then_failover`, `test_dead_provider_failover`, `test_circuit_breaker`, `test_all_providers_down_resumable` (chain raises a typed error)
+- `test_invalid_args_repair_then_failover`
+- `test_mercury_usage_both_shapes`
+- `test_decide_parses_all_types` using the saved live fixture
+- `test_bedrock_judge_marks_uncalibrated`
+
+Commits: `feat(llm): canonical translation for OpenAI and Anthropic formats`, `feat(llm): Mercury and Bedrock adapters`, `feat(llm): provider chain with retry, circuit breaker and failover`, `feat(judge): Mercury Decide and Bedrock judge chain`, `feat(llm): scripted replay and recording`.
+
+### Lane D: web console
+
+**Goal.** The full console built against `tests/fixtures/events/bad_deploy_run.jsonl`, with a mock SSE source.
+
+Tasks:
+1. `web/src/lib/events.ts`: TypeScript types mirroring `app/contracts/events.py`. Hand-written is fine; keep names identical.
+2. `web/src/lib/fold.ts`: client reducer with the same shape as the server fold.
+3. `web/src/lib/stream.ts`: `EventSource` wrapper with reconnect, tracks last seq, shows "reconnected, replayed N events". A `MockStream` replays the fixture with delays when `VITE_MOCK=1`.
+4. Layout per SCOPE section 13: left panel, timeline, right meter and controls, report card.
+5. Approval card: args, diff view, tier and reasons, blast radius, inverse, verify criterion selector, rationale with evidence links that scroll to the event, support probability with "uncalibrated" tag when relevant, expiry countdown, Approve, Edit and approve (JSON editor with validation), Reject with reason.
+6. Evidence highlight in log results using `evidence.extracted` offsets. Injection flag badge.
+7. Provider badge per step and a failover marker.
+8. Controls call the API (mocked under `VITE_MOCK=1`): pause, resume, cancel, steer, mode switch, inject fault, simulate provider outage.
+9. Runs list page and run detail page.
+
+Done when `VITE_MOCK=1 npm run dev` shows the fixture run end to end and `tsc --noEmit` passes. Keep styling plain.
+
+Commits: `feat(web): event types, client fold, SSE stream with replay`, `feat(web): timeline, hypotheses and meter`, `feat(web): approval card and controls`.
+
+### Handoff template
+
+Each lane appends this to the section below before its last commit.
+
+```
+### Lane <X> handoff (<date time>)
+Done:
+Stubbed or faked:
+Contract change requests:
+Shared file changes needed (Makefile, pyproject):
+Known issues:
+How to verify: <commands>
+```
+
+### Lane handoffs
+
+(Lanes append here.)
+
+---
+
+## P2: Integration
+
+**Mode.** One session on `main`. Merge in order A, B, C, D with `--no-ff`. Resolve shared-file requests from the handoffs.
+
+Tasks:
+1. Merge lanes. Run `make test` after each merge.
+2. `app/main.py` wiring: config, store, provider chains, judge chain, backend selection (`BACKEND=sim|kind`), executor.
+3. `app/api.py`: every route in SCOPE section 9. SSE with `sse-starlette`, `Last-Event-ID` replay then tail, heartbeat every 15 s. Approvals with expiry (background task checks every 5 s) and 409. Alert fingerprint dedupe and 30 s debounce. Startup recovery on app start.
+4. Wire `triage.decided` at run start, `evidence.extracted` and `injection.flagged` after untrusted tool outputs, `evidence_supports` before mutations, `llm.failover` from chain callbacks.
+5. Pre-execution checks: stale approval (generation and revision), self-healed target.
+6. Serve built `web/dist` from FastAPI at `/`. `make sim` builds web if needed and runs one process.
+7. `scripts/demo_curl.sh`: drives a full run through the API.
+8. `make record`: run the bad-deploy scenario live and save replay fixtures; `REPLAY=1` uses them.
+
+Required tests:
+- `test_sse_replay`, `test_alert_dedupe`, `test_debounce`, `test_stale_approval_replans`, `test_self_healed_skips_mutation`, `test_steer_queued`, `test_mode_switch_audited`, `test_approval_expiry_rejects`, `test_dead_provider_failover` end to end with sim.
+- Manual: `kill -9` the server while an approval is pending; restart; console reconnects; approve; run resolves.
+
+Commits: `merge: lane/runtime`, ..., `feat(api): REST, SSE with Last-Event-ID, approvals and lifecycle`, `feat(runtime): judge, evidence and failover events wired`, `feat: single-process make sim with replay mode`.
+
+---
+
+## P3: Kind tier and ship core
+
+Tasks:
+1. `kind/demo-app/`: small Python HTTP service (stdlib or FastAPI). Reads `ALLOC_MB`, `REDIS_URL`, `LOG_INJECTION`. Health endpoint checks redis. Dockerfile builds for host arch.
+2. `kind/cluster.yaml`, `kind/app.yaml` (namespace `demo`, `api` with memory limit 128Mi, `redis`), `kind/rbac.yaml` (ServiceAccount `incident-agent`, Role in `demo` with get/list/watch on pods, pods/log, events, deployments, replicasets and patch on deployments, plus get, update and patch on `deployments/scale`). Confirm the exact verbs with `make verify-rbac`, not from memory.
+3. `make up`: create cluster, build and `kind load docker-image` the demo image, apply manifests, create a kubeconfig context for the ServiceAccount at `.kube/agent.kubeconfig`.
+4. `chaos/*.sh`: bad deploy (v2 with `ALLOC_MB=256`), bad config (v3 without `REDIS_URL`), redis to zero, injection (`LOG_INJECTION=1`).
+5. `tools/backends/kind.py`: each tool via `asyncio.create_subprocess_exec("kubectl", "--kubeconfig", path, ...)` with `-o json`. Dry-run via `--dry-run=server -o yaml` and a diff against current. Map kubectl errors to error classes. `snapshot_target` and `check` for reconciliation and verify.
+6. `make verify-rbac`: `kubectl auth can-i` matrix for allowed and denied verbs, then one real `rollout undo` on a throwaway revision.
+7. README quickstart: `REPLAY=1 make sim`, live sim, kind tier, test, eval.
+8. Fresh-clone check in a temp directory.
+9. Tag `v0.1-core`. If kind is not green, tag sim-only and move kind to P4.
+
+Commits: `feat(k8s): demo app, kind manifests, RBAC and chaos scripts`, `feat(k8s): kind backend with server dry-run`, `docs: quickstart and time log`.
+
+---
+
+## P4: Extras lanes (parallel)
+
+Worktrees from `v0.1-core`:
+
+```bash
+git worktree add ../k8s-incident-agent-harden  -b lane/harden  v0.1-core
+git worktree add ../k8s-incident-agent-context -b lane/context v0.1-core
+git worktree add ../k8s-incident-agent-evals   -b lane/evals   v0.1-core
+git worktree add ../k8s-incident-agent-memory  -b lane/memory  v0.1-core
+```
+
+| Lane | Owns | Goal | Tests |
+|---|---|---|---|
+| E harden | `app/agent/loop_detector.py`, `app/agent/budgets.py`, injection quarantine in `app/agent/` | loop detector per SCOPE E16, budgets as terminal states with 80% warning, quarantine summarizer that turns raw logs into `{error_signatures, counts, first_seen}` for the planner, RBAC target polish | `test_loop_detector`, `test_denied_repeat_trips_loop_detector`, budget tests, eval 5 passes in sim |
+| F context | `app/agent/context.py`, UI context bar component | layered budgets with token counts, restorable stubs, compaction via summarizer chain, `context.compacted` events, recitation block | a 60-step scripted run stays under budget and shows compaction |
+| G evals | `evals/` | 10 scenarios plus judge per SCOPE section 16, k=3, provider matrix Mercury-first vs Bedrock-first, results table and JSON committed | `make eval` prints the table |
+| H memory and OTel | `app/memory.py`, `app/otel.py`, memory UI panel | gated episodic memory with redaction, FTS5 recall, TTL and staleness; OTel spans to Phoenix behind `OTEL_ENABLED=1` | `test_memory_requires_promotion`, second identical incident recalls the episode |
+
+Merge order: E, F, H, then G last so evals run on the final code. Rerun `make eval` after merging G and commit the results.
+
+**Decision point after G.** If Mercury 3 as planner is clearly worse on pass^3, switch `PLANNER_CHAIN` default to Bedrock-first. Keep Mercury for summarizer and judge. Write the numbers into README and `docs/decisions.md`.
+
+Commits: `feat(hardening): loop detector, budget terminals, log quarantine`, `feat(context): layered budgets, stubs and compaction`, `test(evals): scenarios, graders, judge and provider matrix`, `feat(memory): gated episodic memory with redaction and TTL`, `feat(obs): OTel GenAI spans with Phoenix export`.
+
+---
+
+## P5: Ship
+
+Tasks:
+1. Run Claude Code's built-in review commands (check `/help` for `/review` and `/security-review` in your version). Fix or decline each finding in the transcript, with a reason.
+2. README in this order: one line and a GIF; quickstart; use case and rejected alternatives; demo walkthrough; architecture and state machine; design decisions (link `docs/decisions.md`); state and context handling; operator UX and safety; Mercury end date and failover; tests and eval results; AI usage with link to `docs/ai-log/INDEX.md`; time log (core vs beyond the timebox); limitations and what's next. Write sections on decisions, state and safety in your own voice. Claude critiques.
+3. AI log export:
+   - raw JSONL from `~/.claude/projects/<encoded path>/` for every worktree path (each worktree is a separate project folder)
+   - render with `uvx claude-code-transcripts` or `uvx claude-code-log@latest` (check `--help` first)
+   - redact: `rg -n "sk-ant-|INCEPTION_API_KEY|AKIA|Bearer |/Users/" docs/ai-log` and fix every hit
+   - `docs/ai-log/INDEX.md` table: session, phase, commits, my key decisions, AI mistakes I caught
+   - include `00-planning.md` from the claude.ai conversation
+4. Record the demo video, under 5 minutes, following SCOPE section 3.
+5. Final fresh-clone check. Tag `v1.0`. Push.
+
+Commits: `docs: README, ADRs, AI log index, time log`.
+
+---
+
+## P6: Deploy (optional)
+
+Public console in sim mode only. No real cluster.
+
+1. One EC2 instance (t3.small or t4g.small) in a region with Bedrock access. IAM instance role with `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the two inference profiles and their foundation models. No keys on the box.
+2. Docker image of the app with built UI. `docker run` with `BACKEND=sim` and `PUBLIC_DEMO=1`. That flag disables the kind backend, caps runs at 5 per IP per hour on `POST /api/runs`, and lowers the per-run budget to $0.10.
+3. Caddy in front for HTTPS and basic auth. Share credentials with the recruiter.
+4. Budget alarm in AWS Billing. Tear down after review.
+5. Mercury key only if before 28 Dec. After that the deploy runs on Bedrock alone, which is the point.
+
+Commit: `feat(deploy): sim-mode container and EC2 notes`.
