@@ -127,6 +127,8 @@ class RunExecutor:
             if run.state.terminal:
                 return run.state
             run.state = await self.reconcile_inflight(run.state)
+            if self.deps.annotator is not None and not run.state.steps:
+                await self.deps.annotator.triage(run)
             while not run.state.terminal:
                 if await self._boundary(run):
                     break

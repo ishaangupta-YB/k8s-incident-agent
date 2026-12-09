@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.clock import utc_now
 from app.contracts.common import RunPhase, RunStatus
@@ -18,6 +18,9 @@ from app.contracts.events import Event, EventType, Payload, RunState
 from app.contracts.llm import FailoverNotice, Judge, LLMProvider
 from app.contracts.tools import PolicyEvaluator, ToolRegistry, Verifier
 from app.store import Store
+
+if TYPE_CHECKING:
+    from app.agent.judging import Annotator
 
 
 @dataclass
@@ -34,6 +37,11 @@ class AgentDeps:
     read_attempts: int = 3
     """E10: a READ with a transient error is tried this many times in total."""
     retry_base_s: float = 0.2
+    annotator: Annotator | None = None
+    """Triage at run start and judge annotations after untrusted output (P2). ``None`` keeps
+    the loop free of those display-only judge calls, as the lane A tests expect."""
+    precheck: bool = False
+    """E5 stale-approval and E6 self-healed checks before an approved mutation runs (P2)."""
 
 
 class Run:

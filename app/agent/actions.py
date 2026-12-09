@@ -17,7 +17,13 @@ from typing import Any
 
 from app.agent.deps import Run
 from app.contracts.common import RunPhase, TargetRef
-from app.contracts.events import ApprovalDecidedPayload, EventType, MutationRecord, ToolCallRecord
+from app.contracts.events import (
+    ApprovalDecidedPayload,
+    Event,
+    EventType,
+    MutationRecord,
+    ToolCallRecord,
+)
 from app.contracts.tools import (
     CheckResult,
     DryRun,
@@ -76,8 +82,8 @@ async def complete(
     prefix: str = "",
     reconciled: bool = False,
     duration_ms: int | None = None,
-) -> None:
-    await run.emit(
+) -> Event:
+    return await run.emit(
         EventType.TOOL_COMPLETED,
         {
             "tool_call_id": call.id,
@@ -143,7 +149,11 @@ async def execute_read(run: Run, call: ToolCallRecord, args: ToolArgs) -> None:
         result = await deps.registry.execute(call.tool, args, ctx)
         ms = int((time.monotonic() - t0) * 1000)
         if result.ok:
-            await complete(run, call, call.tool, result, attempts=attempt, duration_ms=ms)
+            ev = await complete(run, call, call.tool, result, attempts=attempt, duration_ms=ms)
+            if deps.annotator is not None and result.trust == "untrusted":
+                await deps.annotator.after_untrusted(
+                    run, run.state.tool_calls[call.id], call.tool, result.content, ev.seq
+                )
             return
         if _transient(result) and attempt < deps.read_attempts:
             await deps.sleep(random.uniform(0, deps.retry_base_s * 2**attempt))
@@ -220,11 +230,56 @@ async def execute_mutation(run: Run, call: ToolCallRecord) -> None:
         )
         await run.phase(RunPhase.INVESTIGATE, "target locked")
         return
+    if deps.precheck and call.approval_id is not None:
+        reason = await _precheck(run, call, prep)
+        if reason is not None:
+            await deps.store.release_locks(run.run_id)
+            await fail(run, call, ToolErrorClass.PRECONDITION, reason, tool=tool)
+            await run.phase(RunPhase.INVESTIGATE, "mutation skipped by pre-execution check")
+            return
     resolved = deps.registry.validate(tool, prep.dry_run.resolved_args or raw_args)
     d = decision_for(run, call)
     criterion = (d.verify_criterion if d else None) or default_criterion(run, tool)
     await run.phase(RunPhase.EXECUTE, f"run {tool}")
     await _attempt(run, call, tool, resolved, call.attempts + 1, prep, criterion)
+
+
+async def _precheck(run: Run, call: ToolCallRecord, prep: Prep) -> str | None:
+    """Checks between the approval and the mutation. Returns why the action must not run.
+
+    E5: the target changed since the proposal (generation or revision differs from the
+    snapshot on ``approval.requested``), so the approval no longer describes what would run.
+    E6: the alert target is healthy now, so the mutation is skipped and the model concludes.
+    """
+    req = next((a.request for a in run.state.approvals if a.approval_id == call.approval_id), None)
+    before = req.target_snapshot if req is not None else None
+    now = prep.snapshot
+    if before is not None and now is not None and before.target.key == now.target.key:
+        changes = [
+            f"{name} {old} -> {new}"
+            for name, old, new in (
+                ("generation", before.generation, now.generation),
+                ("revision", before.revision, now.revision),
+            )
+            if old is not None and new is not None and old != new
+        ]
+        if changes:
+            return (
+                f"stale approval: {now.target.key} changed since the proposal "
+                f"({', '.join(changes)}); re-read the target and propose again"
+            )
+    target = run.state.alert.target
+    if target is not None:
+        try:
+            res = await run.deps.verifier.verify(PodsReady(), target, timeout_s=0)
+        except Exception:  # a broken check never blocks the approved action
+            return None
+        if res.passed:
+            return (
+                f"self-healed: {target.key} is healthy now ({res.message or 'pods ready'}); "
+                "the mutation was skipped. Conclude with a note if the alert has cleared."
+            )
+    return None
 
 
 async def _attempt(
