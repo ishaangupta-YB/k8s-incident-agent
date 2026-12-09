@@ -456,9 +456,9 @@ The client folds events with the same reducer shape as the server. Stream step e
 | Tier | Command | What runs |
 |---|---|---|
 | Sim (default) | `make sim` | `SimCluster`: seeded fake with deployments, revisions, pods, events, logs and metrics, behind the same tool interface. Needs a key, or `REPLAY=1` for none. Also the eval base. |
-| Kind | `make up && make chaos-bad-deploy` | kind cluster, demo `api` plus `redis`, chaos scripts, `KindBackend` calling `kubectl` with argv lists, `--dry-run=server` for diffs |
+| Kind | `make up && make chaos-bad-deploy` | kind cluster, demo `api` plus `redis` (and `loadgen` for traffic), chaos scripts, `KindBackend` calling `kubectl` with argv lists, `--dry-run=server` for diffs |
 
-The demo app is our own small Python image, built for the host architecture and loaded with `kind load docker-image`, so Apple Silicon works without hunting for arm64 images. Environment variables control its behavior: `ALLOC_MB` (memory allocated at start), `REDIS_URL` (exit 1 if missing), `LOG_INJECTION` (emits a planted instruction line).
+The demo app is our own small Python image, built for the host architecture and loaded into kind by `make up` (as a single-platform image archive), so Apple Silicon works without hunting for arm64 images. Environment variables control its behavior: `ALLOC_MB` (memory allocated at start), `REDIS_URL` (exit 1 if missing), `LOG_INJECTION` (emits a planted instruction line).
 
 | Fault | Sim | Kind |
 |---|---|---|

@@ -101,13 +101,13 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 
 ## P3 kind and core
 
-- [ ] demo app image for host arch
-- [ ] kind manifests and RBAC
-- [ ] `make up` with agent kubeconfig
-- [ ] chaos scripts (4)
-- [ ] kind backend with server dry-run
-- [ ] `make verify-rbac`
-- [ ] README quickstart
+- [x] demo app image for host arch
+- [x] kind manifests and RBAC
+- [x] `make up` with agent kubeconfig
+- [x] chaos scripts (4)
+- [x] kind backend with server dry-run
+- [x] `make verify-rbac`
+- [x] README quickstart
 - [ ] Fresh-clone check
 - [ ] Tag `v0.1-core`
 

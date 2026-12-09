@@ -137,21 +137,33 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   `ProviderChainExhausted` (replay is unaffected). After you set the credentials, check with
   `aws bedrock list-inference-profiles --region us-east-1` and a `converse` call on
   `global.anthropic.claude-haiku-5-5`, then record live Bedrock fixtures.
-- [ ] **F2. `.env.example`.** Partly done 2026-12-09: the Bedrock chain lines now hold the
-  verified profile IDs (the old placeholder made a copied `.env` fail at startup), with a test.
-  Still to add: `SIM_STATE_PATH`, `REPLAY_PATH`, `DEBOUNCE_S`,
-  `COOLDOWN_S`, `APPROVAL_CHECK_S`, and a note that `API_KEY` is
-  accepted for `INCEPTION_API_KEY`. The deny rule in `.claude/settings.json` was narrowed to
-  `.env`, `.env.local` and `.env.*.local`, so the next session can edit it.
+- [x] **F2. `.env.example`.** **RESOLVED 2026-12-09 (P3).** The Bedrock chain lines hold the
+  verified profile IDs (with a test), and the file now documents `SIM_STATE_PATH`,
+  `REPLAY_PATH`, `DEBOUNCE_S`, `COOLDOWN_S`, `APPROVAL_CHECK_S`, the `API_KEY` fallback for
+  `INCEPTION_API_KEY`, and the kind kubeconfig notes.
 - [x] **F3. Tags.** `p0-contracts` and `p1-start` exist only locally; the session proxy refused
   tag pushes. Push them from your machine if you want them on GitHub (`git push origin --tags`
   after fetching), or drop them. **RESOLVED 2026-12-09: the author pushed both annotated tags from a local clone; `git ls-remote --tags origin` shows `p0-contracts` -> `8c1f5ba74a33b2894d859412afee58dafc70735b` and `p1-start` -> `e9efbc4fb53bc3feb5246f4429bd6bf38f26e542`, the original commits. Do not recreate or move them.**
 - [x] **F4. A3 `DryRun.expected`** deferred to P3 (kind reconcile decides). No contract changed
-  in P2.
+  in P2. **RESOLVED 2026-12-09 (ADR-021): not needed.** Every kind mutation is one JSON patch
+  that also stamps the idem annotation, so the annotation lands if and only if the change does,
+  and `actions.landed` stays exact without an image check. No contract change.
 - [ ] **F5. Bedrock cost versus the P6 public-demo budget.** A Bedrock-only demo run (Sonnet 4.6
   planner, Haiku 4.5 judge) cost $0.167, against $0.0039 on Mercury. The default per-run budget
   ($0.50) is fine, but PHASES P6 plans `PUBLIC_DEMO=1` with $0.10 per run, and after Mercury ends
   (2026-12-28) every run is Bedrock-only, so a public-demo run would end as `budget_exceeded`.
   Options for P6: raise that cap to about $0.30, use Haiku 4.5 as the public-demo planner, or keep
   $0.10 and accept it. Not changed now (out of scope for this task).
+- [ ] **F6. Kind RBAC narrower than PHASES P3 task 2.** The task listed `get`, `update`, `patch`
+  on `deployments/scale`. The kind backend scales with a deployment patch (so the idem key lands
+  atomically, ADR-021), so `kind/rbac.yaml` does not grant the scale subresource, and
+  `make verify-rbac` checks that it is denied. This matches SCOPE §15 (read rules plus patch on
+  deployments), so only PHASES differed. Confirm the narrower Role, or say if you want the
+  subresource granted anyway (for example for a future HPA-style tool).
+- [ ] **F7. No metrics-server on kind.** `get_metrics(memory_usage_mb)` answers "not available"
+  on kind; `error_rate` comes from access logs and the other two metrics are point-in-time
+  values. Installing metrics-server needs its manifest from GitHub releases (blocked in the
+  build sandbox) and a `metrics.k8s.io` read rule. Decide whether P4 adds it (`make up`
+  optional step) or the kind tier stays without memory metrics. OOMs stay visible through
+  `list_pods` (OOMKilled, exit 137) and events.
 

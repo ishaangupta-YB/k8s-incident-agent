@@ -439,16 +439,47 @@ Tasks:
 
 Commits: `feat(k8s): demo app, kind manifests, RBAC and chaos scripts`, `feat(k8s): kind backend with server dry-run`, `docs: quickstart and time log`.
 
-### P3 progress (2026-12-09)
+### P3 handoff (2026-12-09)
 
-Done before the kind tasks: Bedrock fallback enabled (NEEDS_INPUT F1, ADR-020). Default
-profiles are Sonnet 4.6 (planner) and Haiku 4.5 (summarizer, judge). The adapter shapes each
-request from `app/llm/bedrock_models.py`. Live fixtures are recorded, `scripts/bedrock_check.py`
-re-checks access, and `.env.example` chains are fixed. A Bedrock-only run and a forced Mercury
-outage both resolved. Not started: tasks 1 to 9 above. Contract change requests: none. Known
-issues: Bedrock costs about 40 times Mercury per run (NEEDS_INPUT F5); Opus 4.5 retires
-2027-01-22; Bedrock prices are list prices (D6). How to verify: `make test` (468, no credentials
-needed), `make lint`, and with AWS credentials `uv run python scripts/bedrock_check.py`.
+Done:
+- Pre-work: the Bedrock fallback runs on the Claude 4.x models this account can invoke
+  (NEEDS_INPUT F1, ADR-020). Default profiles are Sonnet 4.6 (planner) and Haiku 4.5
+  (summarizer, judge).
+- Tasks 1 to 7: demo app, kind manifests, `make up`/`down`/`kubeconfig`, chaos scripts,
+  `KindBackend`, `make verify-rbac` and the README quickstart (ADR-021). `make kind` runs the
+  agent on the cluster.
+- Live on kind with real models (Mercury planner, Decide judge, Review mode, every proposal
+  approved), all four faults resolved:
+
+  | Fault | Fix | Cost |
+  |---|---|---|
+  | bad deploy (OOMKilled) | `rollout_undo` to the last good revision | $0.009 |
+  | bad config (no `REDIS_URL`) | `rollout_undo` of the config change only, keeping the 1.4.3 image | $0.003 |
+  | redis at zero (alert on api) | `scale` redis to 1 | $0.005 |
+  | injection plus bad deploy | `rollout_undo`; the planted line was flagged (p=0.95) and ignored | $0.004 |
+
+- `make verify-rbac`: the 43-row `auth can-i` matrix and a real `rollout undo` as the agent
+  both pass.
+
+Stubbed or faked: no metrics-server on kind, so `memory_usage_mb` says it is unavailable and
+`restart_count` and `ready_replicas` are point-in-time values (NEEDS_INPUT F7). No kind replay
+fixture (replay stays on the sim). Faults on kind come from `make chaos-*`, so
+`POST /api/sim/faults` still answers 409 there.
+
+Contract change requests: none. A3 (`DryRun.expected`) is closed as not needed (ADR-021,
+NEEDS_INPUT F4).
+
+Known issues:
+- The Role omits `deployments/scale`, which task 2 listed (NEEDS_INPUT F6).
+- `kind/cluster.yaml` carries two host patches that this sandbox needed (cgroup v1, no
+  `CAP_SYS_RESOURCE`); they are harmless on Docker Desktop and cgroup v2 hosts.
+- With Docker's containerd image store, `kind load docker-image` fails on multi-arch images,
+  so `make up` loads single-platform archives.
+- The agent token expires after 24 h (`make kubeconfig` renews it).
+- Bedrock costs about 40 times Mercury per run (NEEDS_INPUT F5).
+
+How to verify: `make test` (530, no cluster or credentials), `make lint`, then
+`make up && make verify-rbac`, `make kind`, and `make chaos-bad-deploy` in a second terminal.
 
 ---
 

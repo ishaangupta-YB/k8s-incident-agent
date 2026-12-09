@@ -25,6 +25,9 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/tools/backends/sim_persist.py` | `PersistentSim`: the SimCluster pickled after every call, so it survives `kill -9` | P2 | sim |
 | `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
 | `app/api.py`, `app/main.py` | FastAPI routes (SCOPE §9), SSE (`EventHub` fed by store listeners), dedupe, debounce, cooldown, app lifespan, maintenance task, `web/dist` | P2 | everything |
+| `app/tools/backends/kubectl.py` | `Kubectl`: argv-only `kubectl` runner (agent kubeconfig, request timeout, no inherited `KUBECONFIG`), stderr to `ToolErrorClass` | P3 | contracts |
+| `app/tools/backends/kind*.py` | `KindBackend` (`kind.py`), kubectl JSON to sim-shaped text (`kind_render.py`), atomic JSON patches (`kind_patch.py`), `error_rate` from access logs (`kind_metrics.py`) | P3 | kubectl, sim_render |
+| `kind/`, `chaos/`, `scripts/kind-*.sh`, `scripts/verify-rbac.sh` | Kind cluster, demo app, manifests, RBAC, fault scripts, `make up`/`down`/`verify-rbac` | P3 | docker, kind, kubectl |
 | `web/` | Operator console (Vite, React, TS, Tailwind, shadcn) | P1 lane D | the HTTP API and event JSON |
 
 Lanes import only `app.contracts` plus their own modules. Where one lane needs another lane's
@@ -101,5 +104,46 @@ heartbeat comment goes out every `SSE_HEARTBEAT_S`.
 
 Settings added in P2 (env): `SIM_STATE_PATH` (`data/sim.pkl`), `REPLAY_PATH`
 (`tests/fixtures/replay/bad_deploy.jsonl`), `DEBOUNCE_S` (30), `COOLDOWN_S` (300),
-`APPROVAL_CHECK_S` (5). `API_KEY` is read as a fallback for `INCEPTION_API_KEY`. `.env.example`
-does not list them yet: this session's permission rule blocked reading it.
+`APPROVAL_CHECK_S` (5). `API_KEY` is read as a fallback for `INCEPTION_API_KEY`. All of them are
+documented in `.env.example` (P3).
+
+## Kind tier (P3)
+
+`BACKEND=kind` swaps `PersistentSim` for `KindBackend(AGENT_KUBECONFIG)`; `build_services`
+refuses to start if the kubeconfig file is missing. Everything above the backend (registry,
+policy, verify, runtime, API, console) is unchanged. Decisions: ADR-021.
+
+```
+make up ─► kind create cluster (kind/cluster.yaml) ─► docker build demo-api 1.4.2, 1.4.3, 2.0.0
+        ─► kind load (single-platform archives) ─► apply kind/app.yaml, kind/rbac.yaml
+        ─► .kube/admin.kubeconfig (setup, chaos) + .kube/agent.kubeconfig (bound SA token)
+
+agent ─► Registry ─► KindBackend ─► Kubectl ─► kubectl --kubeconfig=.kube/agent.kubeconfig ...
+                                              (argv list, -o json, --request-timeout=10s)
+```
+
+Cluster: namespace `demo` with `api` (3 replicas, 128Mi limit, readiness on `/healthz`, which
+checks redis), `redis` and `loadgen` (one request a second to `api`, so the access log carries
+traffic). The agent ServiceAccount `incident-agent/incident-agent` may read pods, logs, events,
+deployments and ReplicaSets in `demo` and patch deployments there, nothing else.
+
+| Tool | kubectl calls | Notes |
+|---|---|---|
+| `list_pods` | `get pods`, `get replicasets` | revision from the owning ReplicaSet; last termination reason and exit code |
+| `get_deployment`, `rollout_history` | `get deployment`, `get replicasets`, `get pods` (by selector) | describe-style text; last-applied annotation hidden |
+| `get_events` | `get events` | events of the object and its children, last hour |
+| `get_logs` | `logs --tail --previous --container` | NotFound says the pod was replaced (retryable) |
+| `get_metrics` | as above plus `logs --since` | `error_rate` from access logs (per minute); others point-in-time; memory unavailable |
+| mutations | `get` then one `patch --type=json` | generation test + change + idem annotation (atomic); repeated idem key is a no-op |
+| `dry_run` | the same patch with `--dry-run=server` | diff of live versus server answer; `resolved_args` fills `to_revision` |
+| `snapshot_target`, `check` | `get deployment`, `get replicasets`, `get pods` | `check` needs `observedGeneration == generation` |
+
+Errors: `(NotFound)` is `not_found`; `(Forbidden)` and `(Unauthorized)` are `permanent`
+("refused by RBAC"); timeouts, connection errors, `(Conflict)`, 5xx and "waiting to start:
+ContainerCreating" are `transient` (retryable); `(Invalid)` and selector parse errors are
+`invalid_args`; a failed generation test is `stale`; anything else is `permanent`.
+
+Faults (`make chaos-*`, as the admin): `bad-deploy` (2.0.0 with `ALLOC_MB=256`, OOMKilled),
+`bad-config` (1.4.3, then `REDIS_URL` dropped, exit 1), `redis-zero`, `injection` (a planted
+log line; no alert by itself), `reset`. After the symptoms develop each posts the Alertmanager
+webhook to `AGENT_URL/api/incidents`, re-posting while the agent answers `debouncing`.

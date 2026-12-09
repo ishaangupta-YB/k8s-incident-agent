@@ -285,3 +285,33 @@ for 4.x models, the symptom is a 400 on every call; the fix is
 `extra_body={"anthropic_version": "bedrock-2023-05-31"}` in `BedrockProvider` (the SDK only
 fills the field when it is unset). Re-run `scripts/bedrock_check.py` when the account gains
 5.x access, then add the rows to the capability table.
+
+## ADR-021: Kind mutations are one JSON patch that carries the idem key; least-privilege RBAC
+
+**Status:** accepted (P3, 2026-12-09). Closes A3 (`DryRun.expected`, NEEDS_INPUT F4) with no
+contract change. **Context:** Reconciliation (`actions.landed`) decides whether an in-flight
+mutation reached the cluster from the `incident-agent.dev/idem-key` annotation plus the intended
+value. `kubectl rollout undo`, `set resources` and `scale` cannot set an annotation in the same
+request, so a crash between the change and a separate `annotate` would leave a change with no
+key (or a key with no change). **Decision:** `KindBackend` sends every mutation as one RFC 6902
+patch on the deployment (`app/tools/backends/kind_patch.py`): a `test` on `metadata.generation`
+(the spec has not moved since we read it), the change, and the idem annotation. The API server
+applies a patch atomically, so the key is on the target if and only if the change is. A failed
+`test` maps to `stale`, so the run re-plans instead of retrying blindly. `rollout_undo` copies
+the target ReplicaSet's template (without `pod-template-hash`) and change cause, as
+`kubectl rollout undo` does. The dry run is the same patch with `--dry-run=server`, diffed
+against the live object, so the operator approves what the server would store. Because `scale`
+is a deployment patch, the Role grants `patch` on deployments and **not** `deployments/scale`,
+which PHASES P3 task 2 listed; `make verify-rbac` checks that the scale subresource is denied.
+The ServiceAccount lives in its own namespace with no rights there, and the kubeconfig carries a
+bound token (24 h, `make kubeconfig` renews it). Kind has no metrics-server, so `error_rate` is
+read from the access log of ready pods (`kind_metrics.py`), `restart_count` and
+`ready_replicas` are point-in-time values from the API, and `memory_usage_mb` says it is
+unavailable. `check` passes only once `status.observedGeneration` matches the generation, so a
+verify right after a patch cannot pass on the old ReplicaSet. `kind/cluster.yaml` carries two
+host patches that the cloud sandbox needed (cgroup v1: `failCgroupV1: false`; no
+`CAP_SYS_RESOURCE`: containerd `restrict_oom_score_adj`); both are harmless elsewhere.
+**Consequences:** Reconcile on kind is exact with the existing contract, so `DryRun.expected` is
+not needed. A concurrent spec change between read and patch fails the action as `stale`. A
+deployment with no access log reports an error rate of 0 with zero requests (the verify message
+says how many requests it saw).
