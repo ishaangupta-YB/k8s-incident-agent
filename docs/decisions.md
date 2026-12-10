@@ -477,3 +477,33 @@ injection persist. Recalled memories are data. **Decision:**
 risk; they do not remove it. That is why a flagged run needs an operator. Recall works by
 lexical match, which fits repeated alerts on the same target and misses paraphrases. There is
 no re-validation flow yet: `last_validated_at` is the promotion time.
+
+## ADR-027: OTel traces are a projection of the event log, sent as hand-encoded OTLP protobuf
+
+**Status:** accepted (P4 lane H). **Context:** SCOPE §15 wants one `invoke_agent` root span per
+run with `chat {model}` and `execute_tool {tool}` children, exported to Phoenix behind
+`OTEL_ENABLED=1`. The SDK and exporter (`opentelemetry-sdk`, `opentelemetry-exporter-otlp`,
+`protobuf`) would be three new dependencies (CLAUDE.md: ask first). Phoenix's documentation
+and user reports disagree on whether its `/v1/traces` accepts JSON, while protobuf is the
+OTLP/HTTP default. **Decision:**
+- `app/otel.py` builds the trace from a run's events when `run.finished` is appended (a store
+  listener starts an export task). Nothing is instrumented inline, so tracing cannot change a
+  run, and `scripts/otel_export.py` can export any finished run again later.
+- The trace id is derived from the run id, and span ids from the event, so a re-export
+  replaces nothing and duplicates nothing.
+- `app/otel_proto.py` encodes `ExportTraceServiceRequest` with about 100 lines of stdlib
+  (varints, length-delimited fields, fixed64 times), and has a small decoder for tests.
+- Attributes: GenAI conventions where they exist (`gen_ai.operation.name`,
+  `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.*`, `gen_ai.tool.*`);
+  OpenInference (`openinference.span.kind`, `llm.token_count.*`,
+  `openinference.project.name`) so Phoenix shows the right kinds; `app.*` for the rest (role,
+  purpose, cost, step, idem key). Policy decisions, approvals, failovers, injection flags,
+  loop trips, budget warnings, verify results and compactions are span events on the root.
+- Tool arguments and results are captured only with `OTEL_CAPTURE_CONTENT=1`. They are
+  redacted at the tool boundary, and arguments are redacted again.
+**Checked live (2026-12-10):** Phoenix 22.3.0 in a scratch virtualenv, a `REPLAY=1` demo run
+with `OTEL_ENABLED=1`. Phoenix stored the trace in its own `k8s-incident-agent` project: 1
+AGENT root (status OK, 23 span events), 16 LLM spans with token counts, 10 TOOL spans. A
+re-export left the span count at 27. **Consequences:** Traces appear when a run finishes, not
+live. A crash between `run.finished` and the export loses that export until the script is
+run. The encoder covers only the fields we send.

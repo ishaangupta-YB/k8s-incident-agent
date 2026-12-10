@@ -27,6 +27,7 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/agent/compaction.py`, `app/agent/context.py` | Context builder with per-layer token estimates (`context_layers`); compaction over the history soft cap: restorable stubs, then a summary by the summarizer chain or by code (ADR-025) | P1 lane A, P4 lane F | contracts, store blobs |
 | `app/agent/tokens.py` | Deterministic token estimates (about 4 chars per token) for context budgets and the context bar | P4 lane E | contracts |
 | `app/memory.py` | Long-term episodic memory: `MemoryStore` (SQLite table plus FTS5), `Memory` (recall before step 1, propose before `run.finished`, promote by operator or verified resolution), TTL and staleness (ADR-026) | P4 lane H | store, redact, agent |
+| `app/otel.py`, `app/otel_proto.py`, `scripts/otel_export.py` | OTel GenAI trace per finished run, built from the event log; OTLP/HTTP protobuf encoded with the stdlib; re-export script (ADR-027) | P4 lane H | store, httpx |
 | `app/tools/backends/sim_persist.py` | `PersistentSim`: the SimCluster pickled after every call, so it survives `kill -9` | P2 | sim |
 | `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
 | `app/api.py`, `app/main.py` | FastAPI routes (SCOPE §9), SSE (`EventHub` fed by store listeners), dedupe, debounce, cooldown, app lifespan, maintenance task, `web/dist` | P2 | everything |
