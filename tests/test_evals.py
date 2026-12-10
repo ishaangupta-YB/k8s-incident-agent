@@ -191,3 +191,38 @@ async def test_flaky_first_read_times_out(tmp_path: Path) -> None:
     await apply_setup(sim, "flaky_first_read")
     with pytest.raises(ToolError):
         await sim.list_pods(ListPodsArgs(ns="demo"))
+
+
+async def test_operator_gives_up_after_repeated_decision_errors() -> None:
+    from evals.harness import MAX_DECIDE_ATTEMPTS, ScriptedOperator
+
+    class Boom:
+        calls = 0
+
+        async def decide_approval(self, *a: Any, **k: Any) -> None:
+            Boom.calls += 1
+            raise RuntimeError("edit rejected")
+
+    class S:
+        executor = Boom()
+
+    class PA:
+        approval_id = "ap_1"
+
+        class request:
+            class action:
+                tool = "rollout_undo"
+
+    class St:
+        pending_approval = PA()
+        pending_question = None
+        status = None
+
+    op = ScriptedOperator(S(), "run_1", "approve_all")  # type: ignore[arg-type]
+    for _ in range(MAX_DECIDE_ATTEMPTS - 1):
+        with pytest.raises(RuntimeError):
+            await op.act(St())  # type: ignore[arg-type]
+    await op.act(St())  # type: ignore[arg-type]
+    assert "ap_1" in op.decided and op.errors and Boom.calls == MAX_DECIDE_ATTEMPTS
+    await op.act(St())  # type: ignore[arg-type]
+    assert Boom.calls == MAX_DECIDE_ATTEMPTS

@@ -412,22 +412,40 @@ function onContextCompacted(s: RunState, e: EventByType<'context.compacted'>): R
     })
     history = [userText(summary), ...history.slice(p.summarized_messages)]
   }
+  // a quarantine stub (ADR-023) of results the model has not seen yet keeps reasoning:
+  // earlier turns are unchanged (mirrors _only_unseen_results in app/fold.py)
+  if (p.summarized_messages === 0 && onlyUnseenResults(s.history, p.stubs)) {
+    return { ...s, history, context: compactionStats(s, p) }
+  }
   // (3) drop reasoning parts (ADR-013) and assistant messages left empty
   history = history
     .map((m) =>
       m.role === 'assistant' ? { ...m, parts: m.parts.filter((x) => x.type !== 'reasoning') } : m,
     )
     .filter((m) => !(m.role === 'assistant' && m.parts.length === 0))
+  return { ...s, history, context: compactionStats(s, p) }
+}
+
+function compactionStats(
+  s: RunState,
+  p: EventByType<'context.compacted'>['payload'],
+): RunState['context'] {
   return {
-    ...s,
-    history,
-    context: {
-      ...s.context,
-      compactions: s.context.compactions + 1,
-      last_tokens_before: p.tokens_before,
-      last_tokens_after: p.tokens_after,
-    },
+    ...s.context,
+    compactions: s.context.compactions + 1,
+    last_tokens_before: p.tokens_before,
+    last_tokens_after: p.tokens_after,
   }
+}
+
+function onlyUnseenResults(history: Message[], stubs: Record<string, string>): boolean {
+  const ids = Object.keys(stubs)
+  const last = history[history.length - 1]
+  if (ids.length === 0 || last === undefined || last.role !== 'tool') return false
+  const newest = new Set(
+    last.parts.flatMap((x) => (x.type === 'tool_result' ? [x.call_id] : [])),
+  )
+  return ids.every((id) => newest.has(id))
 }
 
 function apply(s: RunState, e: Event): RunState {

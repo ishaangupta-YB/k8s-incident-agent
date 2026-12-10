@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import ApiError, Debouncer, EventHub, error_response, router
+from app.api_memory import router as memory_router
 from app.clock import parse_iso, utc_now
 from app.config import Settings, load_settings
 from app.contracts.common import RunStatus
@@ -110,6 +111,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         return error_response(500, "internal", type(exc).__name__)
 
     app.include_router(router)
+    app.include_router(memory_router)
 
     if WEB_DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets", check_dir=False), "assets")

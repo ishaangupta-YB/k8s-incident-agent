@@ -544,6 +544,10 @@ def _context_compacted(s: RunState, e: Event) -> Update:
     if p.summarized_messages > 0:
         summary = HISTORY_FORMATS["COMPACTION_SUMMARY"].format(seq=e.seq, summary=p.summary or "")
         history = [_user(summary), *history[p.summarized_messages :]]
+    elif _only_unseen_results(s.history, p.stubs):
+        # a quarantine stub (ADR-023) of results the model has not seen yet: earlier turns
+        # are unchanged, so their reasoning stays valid and is kept
+        return {"history": history, "context": _compaction_stats(s, p)}
     stripped: list[Message] = []
     for m in history:
         if m.role == "assistant" and any(isinstance(x, ReasoningPart) for x in m.parts):
@@ -552,14 +556,27 @@ def _context_compacted(s: RunState, e: Event) -> Update:
                 continue
             m = Message(role="assistant", parts=parts)
         stripped.append(m)
-    ctx = s.context.model_copy(
+    return {"history": stripped, "context": _compaction_stats(s, p)}
+
+
+def _compaction_stats(s: RunState, p: Any) -> Any:
+    return s.context.model_copy(
         update={
             "compactions": s.context.compactions + 1,
             "last_tokens_before": p.tokens_before,
             "last_tokens_after": p.tokens_after,
         }
     )
-    return {"history": stripped, "context": ctx}
+
+
+def _only_unseen_results(history: list[Message], stubs: dict[str, str]) -> bool:
+    """True when every stubbed result is in the final ``tool`` message (answering the last
+    assistant turn, not yet sent to the model). Regular compaction never stubs those
+    (``keep_recent_results``), so only a quarantine matches."""
+    if not stubs or not history or history[-1].role != "tool":
+        return False
+    newest = {x.call_id for x in history[-1].parts if isinstance(x, ToolResultPart)}
+    return set(stubs) <= newest
 
 
 def _budget_warning(s: RunState, e: Event) -> Update:

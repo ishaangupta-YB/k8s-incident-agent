@@ -61,6 +61,7 @@ class RunExecutor:
         self.heartbeat_s = heartbeat_s
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._again: set[str] = set()
+        self._digests = loop_detector.OutputDigests()
 
     # -- creating runs ---------------------------------------------------------------------
 
@@ -131,11 +132,15 @@ class RunExecutor:
                 await self.deps.annotator.triage(run)
             if self.deps.memory is not None and not run.state.steps:
                 await self._recall(run)
-            while not run.state.terminal:
-                if await self._boundary(run):
-                    break
-                await self.agent.step(run.state)
-                await run.refresh()
+            try:
+                while not run.state.terminal:
+                    if await self._boundary(run):
+                        break
+                    await self.agent.step(run.state)
+                    await run.refresh()
+            finally:
+                # suspended or done: the next drive re-reads once, nothing stays cached
+                self._digests.forget(run_id)
             return run.state
 
     async def _boundary(self, run: Run) -> bool:
@@ -200,13 +205,7 @@ class RunExecutor:
         await run.refresh()
 
     async def _outputs(self, run: Run) -> dict[str, str]:
-        """tool_call_id -> output digest, from ``tool.completed`` events (history may be
-        compacted; the event log is not)."""
-        return {
-            e.payload.tool_call_id: loop_detector.output_digest(e.payload.content)
-            for e in await self.store.events_since(run.run_id, 0)
-            if e.type == EventType.TOOL_COMPLETED
-        }
+        return await self._digests.read(self.store, run.run_id)
 
     async def reconcile_inflight(self, state: RunState) -> RunState:
         """E1: give every ``tool.started`` without a terminal event one. A mutation that

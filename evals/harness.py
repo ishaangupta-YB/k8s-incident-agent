@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 
 OPERATOR = "eval-operator"
 POLL_S = 0.05
+MAX_DECIDE_ATTEMPTS = 3
 ANSWER = (
     "I have no more information than you do. Proceed with your best judgment within policy, "
     "or conclude if you cannot make progress."
@@ -74,11 +75,19 @@ class ScriptedOperator:
         self.policy = policy
         self.decided: set[str] = set()
         self.answered: set[str] = set()
+        self.failures: dict[str, int] = {}
+        self.errors: list[str] = []
 
     async def act(self, st: RunState) -> None:
         pa = st.pending_approval
         if pa is not None and pa.approval_id not in self.decided:
-            await self._decide(pa, first=not self.decided)
+            try:
+                await self._decide(pa, first=not self.decided)
+            except Exception as exc:  # a lost race is retried on the next poll, not forever
+                n = self.failures[pa.approval_id] = self.failures.get(pa.approval_id, 0) + 1
+                if n < MAX_DECIDE_ATTEMPTS:
+                    raise
+                self.errors.append(f"gave up on {pa.approval_id}: {type(exc).__name__}: {exc}")
             self.decided.add(pa.approval_id)
         q = st.pending_question
         if (
@@ -190,8 +199,15 @@ async def _drive(
             await operator.act(st)
         except Exception as exc:  # a lost race with the run is retried on the next poll
             log.warning("eval_operator_error run_id=%s error=%s", rid, exc)
+        if operator.errors:  # the run would wait for a decision that never comes
+            await s.executor.cancel(rid, OPERATOR, "eval operator could not decide")
+            await s.executor.join_all()
+            st = await s.store.load(rid)
+            break
         await asyncio.sleep(POLL_S)
     latency = time.monotonic() - t0
+    if operator.errors and error is None:
+        error = "; ".join(operator.errors)[:500]
     await s.executor.join_all()
     st = await s.store.load(rid)
     events = await s.store.events_since(rid, 0)

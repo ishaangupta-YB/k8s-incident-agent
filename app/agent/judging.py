@@ -198,7 +198,7 @@ class Annotator:
         ):
             await self._flag(run, call, tool, source, content, source_seq, text,
                              ans.probability, res.provider, res.calibrated)  # fmt: skip
-        elif quarantine.instruction_like(content):
+        elif quarantine.instruction_like(content, tool):
             # ADR-029: a backstop for a judge that scores a known pattern low or is down.
             await self._flag(run, call, tool, source, content, source_seq, content,
                              1.0, PATTERN_PROVIDER, False)  # fmt: skip
@@ -216,7 +216,7 @@ class Annotator:
         provider: str,
         calibrated: bool,
     ) -> None:
-        excerpt = injection_excerpt(quarantine.raw_part(text))
+        excerpt = injection_excerpt(quarantine.raw_part(text, tool))
         await run.emit(
             EventType.INJECTION_FLAGGED,
             {

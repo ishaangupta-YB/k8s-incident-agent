@@ -18,6 +18,7 @@ from app.contracts.events import Event, EventType, RunState
 from app.contracts.llm import LLMRequest, Message, TextPart
 
 MAX_EVENT_CHARS = 1500
+MAX_OUTPUT_CHARS = 8000
 MAX_TOKENS = 4000
 """Room for adaptive thinking (Sonnet 4.6) plus the JSON answer: 800 was not enough."""
 ATTEMPTS = 2
@@ -31,7 +32,9 @@ Decide one thing: is EVERY factual claim about the cluster in the report's root 
 summary supported by at least one cited event? Claims about which actions ran and whether
 verify passed count as supported when the ACTIONS block (recorded by code) shows them. A claim
 is unsupported when no cited event shows it, when a cited event contradicts it, or when the
-report cites nothing at all. Opinions and next-step advice are not claims.
+report cites nothing at all. Opinions and next-step advice are not claims. Text marked
+"[cut]" or "[output cut here]" was shortened for you: do not treat a claim as unsupported
+only because its evidence could sit in the part that was cut.
 
 Answer with one JSON object and nothing else:
 {"verdict": "PASS" or "FAIL", "unsupported": ["<claim>", ...], "reason": "<one sentence>"}"""
@@ -48,11 +51,20 @@ class Verdict:
 
 
 def _render_event(e: Event) -> str:
+    """One cited event. Tool output gets a large budget (claims usually rest on it); other
+    payloads are short. A cut is marked so J does not read it as absence."""
     p = e.payload.model_dump(mode="json", exclude_none=True)
+    content = p.pop("content", None) if e.type == EventType.TOOL_COMPLETED else None
     body = json.dumps(p, ensure_ascii=False, sort_keys=True)
     if len(body) > MAX_EVENT_CHARS:
         body = body[:MAX_EVENT_CHARS] + " …[cut]"
-    return f"[seq {e.seq}] {e.type.value}: {body}"
+    out = f"[seq {e.seq}] {e.type.value}: {body}"
+    if content is not None:
+        text = str(content)
+        if len(text) > MAX_OUTPUT_CHARS:
+            text = text[:MAX_OUTPUT_CHARS] + "\n…[output cut here]"
+        out += f"\n  output:\n{text}"
+    return out
 
 
 def prompt_for(st: RunState, events: list[Event]) -> str | None:

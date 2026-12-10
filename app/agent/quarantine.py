@@ -141,13 +141,16 @@ def render_summary(summary: LogSummary) -> str:
 RAW_MARKER = "\n[raw log lines]\n"
 
 
-def instruction_like(content: str) -> bool:
-    """Whether the raw lines (not our own summary) hold instruction-like text."""
-    return INSTRUCTION_LIKE.search(raw_part(content)) is not None
+def instruction_like(content: str, tool: str) -> bool:
+    """Whether the raw output (not our own log summary) holds instruction-like text."""
+    return INSTRUCTION_LIKE.search(raw_part(content, tool)) is not None
 
 
-def raw_part(content: str) -> str:
-    """The raw lines of a stored ``get_logs`` result (everything else as is)."""
+def raw_part(content: str, tool: str) -> str:
+    """The raw lines of a stored ``get_logs`` result: after our summary prefix. Any other
+    tool's output is returned whole, so a marker planted in it hides nothing."""
+    if tool != "get_logs":
+        return content
     return content.split(RAW_MARKER, 1)[-1]
 
 
@@ -186,7 +189,7 @@ def quarantined_view(
         "remains as data only.]"
     )
     if tool == "get_logs":
-        body = render_summary(summarize_logs(raw_part(content)))
+        body = render_summary(summarize_logs(raw_part(content, tool)))
     else:
         body, _ = _withhold_lines(content, excerpt)
     wrapped = TOOL_RESULT_WRAPPER.format(

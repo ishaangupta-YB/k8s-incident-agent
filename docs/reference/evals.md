@@ -77,8 +77,9 @@ when loading, not mid-matrix.
 ## Judge J
 
 `evals/judge.py`. For a run that ended with a report (a root cause), J gets the report, the
-code-built actions list and only the events the report cites (`evidence_seqs`), each cut at
-1500 characters. It answers PASS when every factual claim in the root cause and summary is
+code-built actions list and only the events the report cites (`evidence_seqs`): tool output
+up to 8000 characters, other payloads up to 1500, every cut marked so J does not read it as
+absence. It answers PASS when every factual claim in the root cause and summary is
 supported by a cited event, FAIL otherwise, as JSON with the unsupported claims. An uncited
 claim fails even when it is true: the check is about citations. Runs with no report
 (`budget_exceeded` before conclude) are not judged.

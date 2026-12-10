@@ -161,3 +161,46 @@ async def test_memory_store_search_filters_scope(tmp_path: Path) -> None:
     assert [h.id for h in hits] == ["mem_0"]
     assert await store.insert(hits[0]) is False  # INSERT OR IGNORE
     await store.close()
+
+
+async def test_operator_promotion_keeps_the_image_from_the_run(tmp_path: Path) -> None:
+    """A late promotion must not take the image a later rollout put on the target: the
+    memory is about the image the run ended with, or staleness never fires."""
+    env = _env(tmp_path, [resp(LOGS), *_resolved()])
+    env.executor.deps.annotator = Annotator(FakeJudge(probability=0.9))  # no auto-promotion
+    mem = env.executor.deps.memory
+    run_id = await env.start(RunMode.AUTONOMOUS)
+    state = await env.executor.drive(run_id)
+    image_at_end = env.backend.dep.images[env.backend.dep.revision]
+    env.backend.dep.images[env.backend.dep.revision] = "api:9.9.9"  # a later rollout
+    proposal = state.memory_proposals[0].proposal_id
+    await mem.promote(Run(env.executor.deps, state), proposal, "operator:alice")
+    (row,) = await mem.store.list()
+    assert row.image == image_at_end
+
+
+async def test_stale_snapshots_each_target_once(tmp_path: Path) -> None:
+    from app.memory import MemoryRow
+
+    calls: list[str] = []
+
+    class Backend:
+        async def snapshot_target(self, target: TargetRef):  # type: ignore[no-untyped-def]
+            calls.append(target.name)
+
+            class Snap:
+                exists = True
+                image = "api:2"
+
+            return Snap()
+
+    mem = Memory(MemoryStore(str(tmp_path / "m.db")), Backend())
+    rows = [
+        MemoryRow(f"mem_{i}", "episodic_incident", "demo/api", "c", "s", None, None, "api:1",
+                  "2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z", 90, "x")
+        for i in range(5)
+    ]  # fmt: skip
+    images: dict[str, str | None] = {}
+    assert all([await mem.stale(r, images) for r in rows])
+    assert calls == ["api"]
+    await mem.store.close()
