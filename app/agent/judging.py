@@ -18,6 +18,7 @@ import logging
 import re
 from typing import Any
 
+from app.agent import quarantine, tokens
 from app.agent.deps import Run
 from app.contracts.common import IncidentCategory, Severity
 from app.contracts.events import EventType, ToolCallRecord
@@ -37,6 +38,7 @@ from app.contracts.llm import (
     Question,
     ScoreAnswer,
     ScoreQ,
+    ToolResultPart,
 )
 
 log = logging.getLogger(__name__)
@@ -171,7 +173,14 @@ class Annotator:
     # -- after untrusted tool output -----------------------------------------------------------
 
     async def after_untrusted(
-        self, run: Run, call: ToolCallRecord, tool: str, content: str, source_seq: int
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        content: str,
+        source_seq: int,
+        *,
+        source: str = "",
     ) -> None:
         text = content[:MAX_JUDGE_CHARS]
         if not text.strip():
@@ -183,18 +192,62 @@ class Annotator:
             return
         ans = res.answers.get("injection")
         if isinstance(ans, NoulAnswer) and ans.probability >= INJECTION_THRESHOLD:
+            excerpt = injection_excerpt(quarantine.raw_part(text))
             await run.emit(
                 EventType.INJECTION_FLAGGED,
                 {
                     "source_seq": source_seq,
                     "tool_call_id": call.id,
                     "probability": ans.probability,
-                    "excerpt": injection_excerpt(text),
+                    "excerpt": excerpt,
                     "provider": res.provider,
                     "calibrated": res.calibrated,
                 },
                 actor="agent",
             )
+            await self._quarantine(run, call, tool, source, content, source_seq, excerpt,
+                                   ans.probability)  # fmt: skip
+
+    async def _quarantine(
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        source: str,
+        content: str,
+        source_seq: int,
+        excerpt: str,
+        probability: float,
+    ) -> None:
+        """ADR-023: replace the planner's copy of a flagged output with its quarantined view
+        before the planner ever sees it (results reach the model only in the next turn)."""
+        stub = quarantine.quarantined_view(
+            seq=source_seq, tool=tool, source=source or f"tool:{tool}", content=content,
+            excerpt=excerpt, probability=probability,
+        )  # fmt: skip
+        before = tokens.history_tokens(run.state.history)
+        old = next(
+            (
+                p.content
+                for m in run.state.history
+                for p in m.parts
+                if isinstance(p, ToolResultPart) and p.call_id == call.id
+            ),
+            None,
+        )
+        if old is None:
+            return
+        after = before - tokens.estimate(old) + tokens.estimate(stub)
+        await run.emit(
+            EventType.CONTEXT_COMPACTED,
+            {
+                "tokens_before": before,
+                "tokens_after": max(0, after),
+                "cleared": [f"quarantined {tool} output {call.id} (injection p={probability:.2f})"],
+                "stubs": {call.id: stub},
+            },
+            actor="agent",
+        )
 
     async def _log_spans(self, run: Run, call: ToolCallRecord, text: str, source_seq: int) -> None:
         q = ExtractQ(

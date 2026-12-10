@@ -142,8 +142,20 @@ async def test_redis_zero_scale_redis_fixes() -> None:
     await sim.inject_fault(FaultName.REDIS_ZERO)
     await sim.scale(ScaleArgs(ns="demo", name="redis", replicas=1), "k1")
     assert (await verify(sim, PodsReady(), REDIS)).passed
-    await sim.wait(300)  # api recovers once its crash-loop back-off ends
+    # kind parity: /livez never checks redis, so api is only unready, never restarted, and is
+    # ready again within one readiness period once redis is back (no crash-loop back-off)
+    await sim.wait(15)
     assert (await sim.check(PodsReady(), API)).passed
+    assert all(p["restarts"] == 0 for p in await pods(sim))
+
+
+async def test_redis_zero_api_is_not_restarted_while_redis_is_down() -> None:
+    sim = SimCluster(7)
+    await sim.inject_fault(FaultName.REDIS_ZERO)
+    await sim.wait(600)
+    assert all(p["restarts"] == 0 and not p["ready"] for p in await pods(sim))
+    events = (await sim.get_events(GetEventsArgs(ns="demo", name="api"))).text
+    assert "Readiness probe failed" in events and "Liveness probe failed" not in events
 
 
 async def test_redis_zero_mutating_api_does_not_fix() -> None:

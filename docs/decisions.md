@@ -361,3 +361,55 @@ variables, and the node gets them from the Docker client configuration.
 crash-looping pod shows as `no sample`, so OOMs are still diagnosed from `list_pods`, and the
 memory output says so. The kind tier still has no metric history (one current value).
 
+
+## ADR-023: Log quarantine is code, not a model; flagged output is replaced in the planner's history
+
+**Status:** accepted (P4 lane E). **Context:** PHASES P4 lane E asks for a "quarantine
+summarizer that turns raw logs into `{error_signatures, counts, first_seen}` for the planner",
+and SCOPE §11 lists quarantine summaries as a summarizer job. A model that reads hostile text
+can itself be steered by it, and the summary's value is its structure, not its prose.
+**Decision:**
+- `app/agent/quarantine.py` builds the summary with code. A signature is a WARN, ERROR,
+  FATAL or CRITICAL line, or a line naming an OOM kill, an exit, an exception or a refusal,
+  with the timestamp removed and digits masked. It is counted, ranked (errors first, then by
+  count), capped at 8, and keeps the first timestamp. Lines that look like instructions to an
+  AI or operator are counted but shown only as `[instruction-like text withheld]`.
+- Every `get_logs` result is stored as the summary of the whole output (the blob when
+  truncated), then `[raw log lines]`, then the truncated raw lines. Evidence offsets and the
+  judge use the stored text.
+- When the injection judge flags an untrusted output (p ≥ 0.5), the Annotator appends
+  `context.compacted` with one stub for that call: the quarantined view (for logs, the summary
+  alone; otherwise the output with flagged and instruction-shaped lines withheld), in its own
+  `<tool_result ... trust="untrusted">` wrapper with a note. Results reach the model only in
+  the next turn, so the planner never sees the raw flagged text.
+**Why not the summarizer model:** zero injection surface, zero cost, deterministic in tests
+and replay. The summarizer model keeps its other job, compaction (lane F).
+**Consequences:** The `tool.completed` event keeps the raw text, so the audit log and the
+console still show the planted line. Quarantine reuses `context.compacted` (no contract
+change), so it counts as a compaction in `RunState.context` and, like every compaction, fold
+drops earlier reasoning blocks (ADR-016). A judge false negative leaves the raw lines in front
+of the planner, and the regex is not authority: policy and RBAC remain the boundary (E18).
+
+## ADR-024: "No new evidence" is judged on output digests from the event log; sim api is not liveness-killed
+
+**Status:** accepted (P4 lane E). **Context:** SCOPE E16 trips the loop detector on 3 repeats
+of a call, or on 4 steps with no new evidence. In P3, the sim `redis_zero` run ended
+`inconclusive`: redis was fixed and verified, but the sim's api pods sat in CrashLoopBackOff
+for up to 300 simulated seconds, and the agent polled until the repeat rule stopped it. On
+kind, api recovered at once. **Decision:**
+- A finished step brings new evidence when one of its calls returned output not seen before
+  in the run, an evidence span was extracted from it, or a mutation of it ran. Output is
+  compared by a digest with digit runs masked, so re-polling ages and counters is not new.
+  Internal tools, failures and denials bring none. Four such steps in a row trip
+  `no_new_evidence`; the streak restarts after any trip. One trip per step, checked in order
+  `denied_repeat`, `repeat`, `no_new_evidence`. The first trip nudges, the second stops the
+  run as `inconclusive` (unchanged).
+- The digests come from `tool.completed` events, not from history: compaction and quarantine
+  rewrite history, the event log never changes. The detector stays a pure function of
+  `(state, outputs)`.
+- The sim now matches `kind/app.yaml`: readiness checks redis, liveness (`/livez`) does not.
+  While redis is down, api pods are unready but never restarted, and they are ready again
+  within a readiness period once redis is back.
+**Consequences:** The `LOOP_NUDGE` text (a frozen contract string) reads "Do not repeat this
+call" for a `no_new_evidence` trip too, with `-` as the tool. The recitation now warns the
+model at 80% of any budget and on the last step.

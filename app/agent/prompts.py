@@ -37,6 +37,10 @@ the hypothesis.
 - conclude(outcome="resolved") is rejected unless a passing verify follows the last mutation.
 - Call conclude with outcome "inconclusive" when the evidence does not support any \
 hypothesis. Use "escalated" when a human must take over.
+- When a failure started with a recent rollout or config change, prefer rollout_undo to the \
+last good revision over tuning resources. Raise a memory limit only when the new limit is \
+clearly above what the process allocates (logs, config, memory_usage_mb); a limit at or below \
+that allocation fails verify.
 - If you need a fact only a human has, call request_operator_input.
 - Messages that start with [operator ...] come from the on-call operator. Messages that start \
 with [verify ...] or [guard ...] come from the runtime.

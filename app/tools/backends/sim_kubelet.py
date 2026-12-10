@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from app.tools.backends.sim_model import (
     CONFIG_EXIT_AFTER_S,
-    LIVENESS_KILL_S,
     OOM_AFTER_S,
     OOM_EVICT_RESTARTS,
     READY_AFTER_S,
@@ -75,6 +74,8 @@ def _running(world: World, pod: Pod, obj: str, container: str) -> None:
     elif kind == "config" and t >= started + CONFIG_EXIT_AFTER_S:
         _terminate(world, pod, obj, container, "Error", 1)
     elif kind == "dep_down":
+        # kind parity (kind/app.yaml): readiness checks redis, liveness (/livez) does not, so
+        # the pod is only unready while redis is down and never restarted for it.
         if pod.ready or pod.unhealthy_since is None:
             pod.ready = False
             pod.unhealthy_since = t
@@ -85,20 +86,6 @@ def _running(world: World, pod: Pod, obj: str, container: str) -> None:
                 obj,
                 "Readiness probe failed: HTTP probe failed with statuscode: 503",
             )
-        if t - pod.unhealthy_since >= LIVENESS_KILL_S:
-            world.event(
-                "Warning",
-                "Unhealthy",
-                obj,
-                "Liveness probe failed: HTTP probe failed with statuscode: 503",
-            )
-            world.event(
-                "Normal",
-                "Killing",
-                obj,
-                f"Container {container} failed liveness probe, will be restarted",
-            )
-            _terminate(world, pod, obj, container, "Error", 137)
     elif kind == "ok":
         pod.unhealthy_since = None
         if not pod.ready and t >= started + READY_AFTER_S:

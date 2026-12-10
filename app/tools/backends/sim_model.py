@@ -9,7 +9,7 @@ What a container does is decided by :func:`outcome` from its template and the cl
 - image not in the registry -> ``image_pull`` (ImagePullBackOff, never starts)
 - api without ``REDIS_URL`` -> ``config`` (exit 1 after start, CrashLoopBackOff)
 - ``ALLOC_MB`` + base RSS above the memory limit -> ``oom`` (OOMKilled, CrashLoopBackOff)
-- api while no redis pod is ready -> ``dep_down`` (not ready; liveness kills it every 30 s)
+- api while no redis pod is ready -> ``dep_down`` (not ready; liveness never fails, as on kind)
 - otherwise ``ok``
 
 Rolling updates use max surge 1 and max unavailable 1, close to the Kubernetes deployment
@@ -49,7 +49,6 @@ CREATE_S = 2  # ContainerCreating
 READY_AFTER_S = 3  # readiness probe passes this long after start
 OOM_AFTER_S = 2
 CONFIG_EXIT_AFTER_S = 1
-LIVENESS_KILL_S = 30
 OOM_EVICT_RESTARTS = 5  # a pod OOMKilled this often is evicted and replaced
 METRIC_EVERY_S = 15
 METRIC_KEEP = 80
