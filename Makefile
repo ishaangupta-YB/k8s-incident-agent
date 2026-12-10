@@ -102,7 +102,7 @@ verify-rbac: ## kubectl auth can-i matrix for the agent ServiceAccount, then one
 ## --- models -----------------------------------------------------------------
 
 EVAL_ARGS ?=
-eval: ## Scenario evals with real models (costs cents). EVAL_ARGS="--replay --k 1" for offline
+eval: ## Scenario evals with real models (full matrix about $4, 1 h). EVAL_ARGS="--replay --k 1" for offline
 	$(UV) run python -m evals.run_evals $(EVAL_ARGS)
 
 RECORD_DIR ?= data/record-$(shell date +%Y%m%d-%H%M%S)

@@ -532,9 +532,10 @@ session branch, then merged each with `--no-ff`. The curated log is
 
 Done:
 - Lane E, hardening (`1223612`, ADR-023, ADR-024):
-  - The loop detector ends a run as `no_new_evidence` after 4 steps with no new output,
-    evidence or mutation. It reads digit-masked output digests from `tool.completed`, now
-    incrementally (`OutputDigests`).
+  - The loop detector also trips on `no_new_evidence`: 4 steps in a row with no new output,
+    evidence or mutation, judged on digit-masked output digests from `tool.completed` (read
+    incrementally by `OutputDigests`). As SCOPE E16 says, the first trip nudges and the second
+    ends the run `inconclusive`.
   - The recitation warns at 80% of each budget and on the last step.
   - Every `get_logs` result starts with a code-built summary (error signatures, counts, first
     seen). A flagged output is replaced in the planner's history before the planner sees it.
@@ -590,7 +591,7 @@ Known issues:
 
 How to verify:
 - `make test` and `make lint`.
-- `EVAL_ARGS="--replay --k 1 --no-judge" make eval` runs offline.
+- `make eval EVAL_ARGS="--replay --k 1"` runs offline (8 of 10 pass by design, see `docs/reference/evals.md`).
 - `make eval` runs live and costs a few dollars.
 - `OTEL_ENABLED=1` with Phoenix on :6006 exports traces.
 

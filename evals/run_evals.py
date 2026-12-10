@@ -213,7 +213,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--k", type=int, default=3)
     p.add_argument("--chains", default="mercury_first,bedrock_first")
     p.add_argument("--scenarios", default="", help="comma-separated ids; default all")
-    p.add_argument("--concurrency", type=int, default=4)
+    p.add_argument(
+        "--concurrency",
+        type=int,
+        default=1,
+        help="trials in parallel; at 4, Mercury answered 429 (ADR-028)",
+    )
     p.add_argument("--timeout", type=float, default=900.0, help="per trial, seconds")
     p.add_argument("--replay", action="store_true", help="no keys: the demo-script planner")
     p.add_argument("--judge", default=DEFAULT_JUDGE_J, help="judge J provider:model")

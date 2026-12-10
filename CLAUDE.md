@@ -13,7 +13,7 @@ Read `docs/SCOPE.md` for what to build and why. Read `docs/PHASES.md` for which 
 - `make up` creates the kind cluster and deploys the demo app. `make down` deletes it.
 - `make chaos-bad-deploy`, `make chaos-bad-config`, `make chaos-redis-zero`, `make chaos-injection` inject kind faults.
 - `make verify-rbac` checks the agent ServiceAccount permissions.
-- `make eval` runs scenario evals with real models. Costs cents.
+- `make eval` runs scenario evals with real models. The full matrix costs about $4 and takes about an hour.
 - `make record` runs the demo scenarios live and saves replay fixtures.
 
 ## Layout

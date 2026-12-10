@@ -6,14 +6,20 @@ which stays offline and deterministic.
 ## Run
 
 ```bash
-make eval                                   # both planner chains, k=3, real models (cents)
+make eval                                   # both planner chains, k=3, real models (~$4, ~1 h)
 make eval EVAL_ARGS="--replay --k 1"        # offline smoke: demo-script planner, no keys
 make eval EVAL_ARGS="--chains bedrock_first --scenarios bad_deploy,redis_zero --k 1"
 uv run python -m evals.run_evals --agreement evals/results/<label>/judge_labels.toml
 ```
 
+The replay smoke uses the demo-script planner, which only knows the bad-deploy story. It
+passes 8 of 10. It files `bad_config` with the wrong category and ends `redis_zero`
+inconclusive without fixing redis; `tests/test_evals.py` pins both. Replay checks the
+harness, not the agent.
+
 Options: `--k`, `--chains` (`mercury_first`, `bedrock_first`), `--scenarios` (ids),
-`--concurrency` (default 4), `--timeout` (per trial, default 900 s), `--judge`
+`--concurrency` (default 1; at 4, Mercury answered 429, ADR-028), `--timeout` (per trial,
+default 900 s), `--judge`
 (`provider:model` for judge J, default Bedrock Sonnet 4.6), `--no-judge`, `--label`, `--out`.
 
 Output goes to `evals/results/<label>/`:
