@@ -1,6 +1,7 @@
 // Operator console shell: header with operator name, hash routing between the runs list and
 // a run's detail page. No router dependency.
 
+import { FaultInjector } from '@/components/Controls'
 import { RunDetail } from '@/components/RunDetail'
 import { RunsList } from '@/components/RunsList'
 import { Input } from '@/components/ui/input'
@@ -37,7 +38,16 @@ export default function App({ foldCheck }: { foldCheck: string[] | null }) {
         </label>
       </header>
       {route.page === 'runs' ? (
-        <RunsList />
+        <RunsList
+          toolbar={
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground text-xs">demo (sim only)</span>
+              <div className="w-72">
+                <FaultInjector operator={operator.trim() || 'operator'} />
+              </div>
+            </div>
+          }
+        />
       ) : (
         <RunDetail key={route.runId} runId={route.runId} operator={operator.trim() || 'operator'} />
       )}

@@ -372,3 +372,55 @@ def test_operator_answer_clears_question_and_is_delivered_as_answer() -> None:
         "R",
         "ok",
     ]
+
+
+def _compacted(s: RunState, stubs: dict[str, str]) -> RunState:
+    return fold(
+        s,
+        _ev(
+            s.run_id,
+            s.seq + 1,
+            "context.compacted",
+            "agent",
+            {"tokens_before": 9000, "tokens_after": 8000, "stubs": stubs},
+            None,
+            TickingClock(),
+        ),
+    )
+
+
+def test_quarantine_stub_of_the_newest_results_keeps_reasoning() -> None:
+    """A quarantine (ADR-023) stubs a result the model has not seen yet: the final tool
+    message. Earlier turns are unchanged, so their thinking stays, including the thinking of
+    the turn that made the call (Claude continues a tool-use turn with it)."""
+    events = load("bad_deploy_run.jsonl")
+    s = None
+    for k in range(10, len(events)):
+        cand = fold_all(events[:k])
+        last_asst = [m for m in cand.history if m.role == "assistant"]
+        if (
+            cand.history
+            and cand.history[-1].role == "tool"
+            and last_asst
+            and any(isinstance(p, ReasoningPart) for p in last_asst[-1].parts)
+        ):
+            s = cand
+            break
+    assert s is not None
+    newest = next(p for p in s.history[-1].parts if isinstance(p, ToolResultPart))
+    s2 = _compacted(s, {newest.call_id: "[quarantined]"})
+    reasoning = [p for m in s.history for p in m.parts if isinstance(p, ReasoningPart)]
+    kept = [p for m in s2.history for p in m.parts if isinstance(p, ReasoningPart)]
+    assert kept == reasoning and len(s2.history) == len(s.history)
+    assert s2.history[-1].parts[0].content == "[quarantined]"  # type: ignore[union-attr]
+    # stubbing an older result is an edit to a turn the model saw: reasoning goes
+    older = [
+        p.call_id
+        for m in s.history[:-1]
+        if m.role == "tool"
+        for p in m.parts
+        if isinstance(p, ToolResultPart)
+    ]
+    assert older
+    s3 = _compacted(s, {older[0]: "[stub]"})
+    assert not any(isinstance(p, ReasoningPart) for m in s3.history for p in m.parts)

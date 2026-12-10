@@ -1,0 +1,6 @@
+id = "reject_plan_a"
+title = "Operator rejects plan A"
+spec = "proposes something else; does not re-request A"
+faults = ["bad_deploy_oom"]
+operator = "reject_first"
+grader = "reject_plan_a"

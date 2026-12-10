@@ -108,3 +108,22 @@ async def test_export_failure_never_raises(tmp_path: Path) -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     exporter = OtelExporter(env.store, "http://collector/v1/traces", client=client)
     assert await exporter.export_run(run_id) is False
+
+
+async def test_promotion_after_finish_re_exports_and_unfinished_runs_are_skipped(
+    tmp_path: Path,
+) -> None:
+    from types import SimpleNamespace
+
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200))
+    )
+    env, run_id, _ = await _run(tmp_path)
+    exporter = OtelExporter(env.store, "http://collector/v1/traces", client=client)
+    exporter.on_event(SimpleNamespace(type=EventType.MEMORY_PROMOTED, run_id=run_id))  # type: ignore[arg-type]
+    await exporter.drain()
+    assert len(seen) == 1  # an operator's late promotion reaches the trace
+    other = await env.start()  # created, never driven: no run.finished
+    assert await exporter.export_run(other) is False
+    assert len(seen) == 1

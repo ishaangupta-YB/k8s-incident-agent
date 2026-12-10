@@ -63,6 +63,7 @@ ROOT_EVENTS = {
     EventType.VERIFY_RESULT: ("passed", "message"),
     EventType.CONTEXT_COMPACTED: ("tokens_before", "tokens_after"),
     EventType.RUN_STATUS_CHANGED: ("from_status", "to_status", "reason"),
+    EventType.MEMORY_PROMOTED: ("memory_id", "promoted_by"),
 }
 
 
@@ -235,7 +236,9 @@ class OtelExporter:
         self._tasks: set[asyncio.Task[None]] = set()
 
     def on_event(self, e: Event) -> None:
-        if e.type != EventType.RUN_FINISHED:
+        # run.finished, and a promotion after it (an operator's "Promote to memory"); the
+        # trace id is stable, so a re-export replaces the trace with the longer one
+        if e.type not in (EventType.RUN_FINISHED, EventType.MEMORY_PROMOTED):
             return
         task = asyncio.get_running_loop().create_task(self.export_run(e.run_id))
         self._tasks.add(task)
@@ -244,6 +247,8 @@ class OtelExporter:
     async def export_run(self, run_id: str) -> bool:
         try:
             events = await self.store.events_since(run_id, 0)
+            if not any(e.type == EventType.RUN_FINISHED for e in events):
+                return False  # an automatic promotion comes before run.finished
             body = encode_run(events, capture_content=self.capture_content)
             client = self._client or httpx.AsyncClient(timeout=self.timeout_s)
             try:

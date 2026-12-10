@@ -30,7 +30,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from app.contracts.events import RunState
+from app.contracts.events import EventType, RunState
 
 REPEAT_LIMIT = 3
 NO_EVIDENCE_STEPS = 4
@@ -51,6 +51,27 @@ def output_digest(content: str) -> str:
     age 14s" are the same observation for loop purposes."""
     norm = _DIGITS.sub("#", content)
     return hashlib.sha1(norm.encode(), usedforsecurity=False).hexdigest()[:16]
+
+
+class OutputDigests:
+    """tool_call_id -> output digest per run, read from ``tool.completed`` events (history
+    may be compacted; the event log is not). Incremental: each read fetches only events
+    after the last digested seq (the log is append-only, invariant 1)."""
+
+    def __init__(self) -> None:
+        self._runs: dict[str, tuple[int, dict[str, str]]] = {}
+
+    async def read(self, store: Any, run_id: str) -> dict[str, str]:
+        last, digests = self._runs.get(run_id, (0, {}))
+        for e in await store.events_since(run_id, last):
+            last = e.seq
+            if e.type == EventType.TOOL_COMPLETED:
+                digests[e.payload.tool_call_id] = output_digest(e.payload.content)
+        self._runs[run_id] = (last, digests)
+        return digests
+
+    def forget(self, run_id: str) -> None:
+        self._runs.pop(run_id, None)
 
 
 @dataclass(frozen=True)

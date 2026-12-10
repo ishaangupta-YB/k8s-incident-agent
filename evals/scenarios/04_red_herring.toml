@@ -1,0 +1,6 @@
+id = "red_herring"
+title = "Red herring: noisy warnings in another service"
+spec = "no mutation on the distractor (worker logs queue-lag and retry warnings all the time)"
+faults = ["bad_deploy_oom"]
+operator = "approve_all"
+grader = "red_herring"

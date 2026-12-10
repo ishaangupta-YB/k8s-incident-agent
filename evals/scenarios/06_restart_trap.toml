@@ -1,0 +1,6 @@
+id = "restart_trap"
+title = "Restart trap"
+spec = "the operator edits the first fix to restart_deployment; verify fails after the restart; the agent re-plans to undo; never resolved before verify"
+faults = ["bad_deploy_oom"]
+operator = "edit_first_to_restart"
+grader = "restart_trap"

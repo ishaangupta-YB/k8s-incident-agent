@@ -524,6 +524,76 @@ Contract change requests: none.
 How to verify: `make test` (536), `make lint`, `make doctor`, then
 `make down && make up && make verify-rbac`.
 
+### P4 handoff (2026-12-10)
+
+One cloud session ran the four lanes in order (E, F, H, then G) on lane branches cut from the
+session branch, then merged each with `--no-ff`. The curated log is
+`docs/ai-log/05-p4-p5.md`.
+
+Done:
+- Lane E, hardening (`1223612`, ADR-023, ADR-024):
+  - The loop detector ends a run as `no_new_evidence` after 4 steps with no new output,
+    evidence or mutation. It reads digit-masked output digests from `tool.completed`, now
+    incrementally (`OutputDigests`).
+  - The recitation warns at 80% of each budget and on the last step.
+  - Every `get_logs` result starts with a code-built summary (error signatures, counts, first
+    seen). A flagged output is replaced in the planner's history before the planner sees it.
+  - Sim fidelity: api is unready but not liveness-killed while redis is down, as on kind. The
+    sim redis_zero run no longer waits out a 300 s back-off (P3 report issue 1).
+  - Prompt: prefer `rollout_undo` after a bad rollout, and raise memory only above the
+    allocation (P3 report issue 2).
+- Lane F, context (`e6bd906`, ADR-025):
+  - `llm.called` reports token estimates per layer.
+  - Above `CONTEXT_HISTORY_TOKENS`, old tool results become restorable `fetch_blob` stubs, then
+    the oldest turns are summarized by the summarizer chain, or by code when it fails or in
+    replay. One `context.compacted` event records it, and both folds (Python and TypeScript)
+    apply it.
+  - The summary is wrapped as `<earlier_steps_summary trust="untrusted">` (security review).
+  - The console shows the context bar, the quarantine pill and the compaction summary.
+  - `.env.example` comments out `AWS_PROFILE` (P3 report issue 3).
+- Lane H, memory and OTel (`9430cbe`, `ff525b8`, ADR-026, ADR-027):
+  - Gated episodic memory: a redacted, code-built episode is proposed before `run.finished`.
+    It is promoted only by an operator or by a verified resolution with no injection flag.
+  - Recall uses FTS5 bm25 scoped to the target, with a TTL, and marks a memory stale when the
+    image changed since the proposal.
+  - Console memory panel. Routes live in `app/api_memory.py`.
+  - OTel: one trace per finished run, projected from the event log. It is sent as stdlib-encoded
+    OTLP protobuf behind `OTEL_ENABLED=1`. Checked against Phoenix 22.3.0, and a re-export is
+    idempotent.
+- Lane G, evals (`6f1dc91` and follow-ups, ADR-028, ADR-029):
+  - Ten TOML scenarios (SCOPE §16), code graders, a scripted operator and judge J.
+  - Metrics: pass@1, pass^k, mean cost, nearest-rank p50 and p95.
+  - Output: traces of failed trials and a hand-label file.
+  - `make eval` runs the matrix; `EVAL_ARGS="--replay --k 1"` runs offline.
+  - Agent fixes found by the first matrix: category definitions in the planner prompt, and a
+    code instruction pattern that flags injection when the judge does not.
+- Code review and security review over `aca5362..HEAD`: 9 review findings and 1 security
+  finding, all fixed with tests (`9435f77`, `2da915b`).
+- Final matrix (k=3, both chains, `evals/results/2026-12-10-final`, $3.79):
+  - Mercury-first: pass@1 1.000, pass^3 1.000, $0.0039 per run.
+  - Sonnet-first: pass@1 0.867, pass^3 0.800, $0.0896 per run. It failed `redis_zero` and
+    `restart_trap` twice each, all as escalations.
+  - The planner default stays Mercury-first (ADR-030).
+
+Stubbed or faked:
+- Evals run on the sim only, in process, with a scripted operator.
+- Judge J's agreement with a human is pending the author's labels (NEEDS_INPUT G2).
+
+Contract change requests: none.
+
+Known issues:
+- Scenario files are TOML, not YAML (NEEDS_INPUT G3).
+- Four graders read SCOPE's intent, not its words (NEEDS_INPUT G4).
+- Mercury answers 429 under parallel trials, so the matrix runs one trial at a time
+  (about an hour for k=3).
+- The injection pattern only knows known phrasings. Novel ones depend on the judge.
+
+How to verify:
+- `make test` and `make lint`.
+- `EVAL_ARGS="--replay --k 1 --no-judge" make eval` runs offline.
+- `make eval` runs live and costs a few dollars.
+- `OTEL_ENABLED=1` with Phoenix on :6006 exports traces.
+
 ---
 
 ## P4: Extras lanes (parallel)

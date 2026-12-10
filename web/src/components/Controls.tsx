@@ -55,13 +55,50 @@ export function ModeSelector({ s, operator }: { s: RunState; operator: string })
   )
 }
 
+/** Fault picker and "Inject fault" (sim only; kind answers 409). Opens the run it starts. */
+export function FaultInjector({ operator }: { operator: string }) {
+  const fault = useAction()
+  const [faultName, setFaultName] = useState<FaultName>('bad_deploy_oom')
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-1.5">
+        <select
+          className="h-7 min-w-0 flex-1 rounded-md border px-1.5 text-xs"
+          value={faultName}
+          onChange={(e) => setFaultName(e.target.value as FaultName)}
+          aria-label="fault"
+        >
+          {FAULT_NAMES.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={fault.busy}
+          onClick={() =>
+            fault.run(
+              () => api.injectFault({ fault: faultName, operator }),
+              (r) => {
+                if (r.run?.run_id) location.hash = runHref(r.run.run_id)
+                return r.run ? `run ${r.run.result}: ${r.run.run_id ?? 'debouncing'}` : 'fault injected, no run'
+              },
+            )
+          }
+        >
+          Inject fault
+        </Button>
+      </div>
+      {fault.note && <div className="text-xs">{fault.note}</div>}
+    </div>
+  )
+}
+
 export function Controls({ s, operator }: { s: RunState; operator: string }) {
   const ctl = useAction()
   const steer = useAction()
-  const fault = useAction()
   const outage = useAction()
   const [text, setText] = useState('')
-  const [faultName, setFaultName] = useState<FaultName>('bad_deploy_oom')
   const providers = Array.from(
     new Set(Object.values(s.provider_chains as unknown as Record<string, string[]>).flat().map((x) => x.split(':')[0])),
   )
@@ -152,35 +189,7 @@ export function Controls({ s, operator }: { s: RunState; operator: string }) {
 
       <div className="flex flex-col gap-1 border-t pt-2">
         <div className="text-muted-foreground text-xs">demo (sim only)</div>
-        <div className="flex gap-1.5">
-          <select
-            className="h-7 min-w-0 flex-1 rounded-md border px-1.5 text-xs"
-            value={faultName}
-            onChange={(e) => setFaultName(e.target.value as FaultName)}
-            aria-label="fault"
-          >
-            {FAULT_NAMES.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={fault.busy}
-            onClick={() =>
-              fault.run(
-                () => api.injectFault({ fault: faultName, operator }),
-                (r) => {
-                  if (r.run?.run_id) location.hash = runHref(r.run.run_id)
-                  return r.run ? `run ${r.run.result}: ${r.run.run_id ?? 'debouncing'}` : 'fault injected, no run'
-                },
-              )
-            }
-          >
-            Inject fault
-          </Button>
-        </div>
-        {fault.note && <div className="text-xs">{fault.note}</div>}
+        <FaultInjector operator={operator} />
         <div className="flex gap-1.5">
           <select
             className="h-7 min-w-0 flex-1 rounded-md border px-1.5 text-xs"

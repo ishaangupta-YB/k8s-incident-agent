@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS memories (
   promoted_by TEXT NOT NULL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(id UNINDEXED, signature, content);
+CREATE TABLE IF NOT EXISTS memory_proposal_images (
+  proposal_id TEXT PRIMARY KEY,
+  image TEXT
+);
 """
 
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,}")
@@ -203,6 +207,33 @@ class MemoryStore:
 
         return bool(await self._run(go))
 
+    async def note_image(self, proposal_id: str, image: str | None) -> None:
+        """The target's image when the proposal was made (the run's end), so a later
+        promotion stores that image, not whatever a later rollout put there."""
+
+        def go() -> None:
+            with self._tx() as c:
+                c.execute(
+                    "INSERT OR IGNORE INTO memory_proposal_images (proposal_id, image) "
+                    "VALUES (?, ?)",
+                    (proposal_id, image),
+                )
+
+        await self._run(go)
+
+    async def proposal_image(self, proposal_id: str) -> tuple[bool, str | None]:
+        """(found, image) for a proposal noted by :meth:`note_image`."""
+
+        def go() -> tuple[bool, str | None]:
+            with self._lock:
+                r = self._conn.execute(
+                    "SELECT image FROM memory_proposal_images WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+            return (True, r[0]) if r else (False, None)
+
+        return await self._run(go)  # type: ignore[no-any-return]
+
     async def get(self, memory_id: str) -> MemoryRow | None:
         def go() -> MemoryRow | None:
             with self._lock:
@@ -264,11 +295,18 @@ class Memory:
             return None
         return snap.image if snap.exists else None
 
-    async def stale(self, row: MemoryRow) -> bool:
+    async def stale(self, row: MemoryRow, images: dict[str, str | None] | None = None) -> bool:
+        """Whether the target's image changed since the row was validated. Pass ``images``
+        (scope -> image) to snapshot each target once across many rows."""
         ns, _, name = row.scope.partition("/")
         if not name or row.image is None:
             return False
-        image = await self._image(TargetRef(namespace=ns, name=name))
+        if images is not None and row.scope in images:
+            image = images[row.scope]
+        else:
+            image = await self._image(TargetRef(namespace=ns, name=name))
+            if images is not None:
+                images[row.scope] = image
         return image is not None and image != row.image
 
     async def recall(self, run: Run) -> None:
@@ -296,6 +334,7 @@ class Memory:
         if root_cause is None or st.memory_proposals:
             return None
         proposal_id = f"mp_{st.run_id}"
+        await self.store.note_image(proposal_id, await self._image(st.alert.target))
         await run.emit(
             EventType.MEMORY_PROPOSED,
             {
@@ -320,11 +359,14 @@ class Memory:
             raise PromotionError("conflict", f"proposal {proposal_id} is already promoted")
         now = to_iso(self.store.clock())
         memory_id = "mem_" + proposal_id.removeprefix("mp_")
+        noted, image = await self.store.proposal_image(proposal_id)
+        if not noted:  # proposed before images were noted
+            image = await self._image(st.alert.target)
         await self.store.insert(
             MemoryRow(
                 id=memory_id, kind=p.kind, scope=p.scope, content=p.content,
                 signature=signature_of(st), source_run_id=st.run_id, proposal_id=proposal_id,
-                image=await self._image(st.alert.target), created_at=now,
+                image=image, created_at=now,
                 last_validated_at=now, ttl_days=p.ttl_days, promoted_by=promoted_by,
             )
         )  # fmt: skip
