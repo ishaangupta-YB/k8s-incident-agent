@@ -24,6 +24,7 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/agent/judging.py` | `Annotator`: triage at run start, `log_spans` and injection checks after untrusted results | P2 | contracts |
 | `app/agent/loop_detector.py`, `app/agent/budgets.py` | Loop detector (`repeat`, `denied_repeat`, `no_new_evidence` on output digests from `tool.completed` events, ADR-024); budgets with 80% warnings and terminal `budget_exceeded`, wall clock net of operator wait | P1 lane A, P4 lane E | contracts |
 | `app/agent/quarantine.py` | Code-built log summary (`error_signatures`, counts, `first_seen`) at the start of every `get_logs` result; quarantined view that replaces a judge-flagged output in the planner's history (ADR-023) | P4 lane E | contracts |
+| `app/agent/compaction.py`, `app/agent/context.py` | Context builder with per-layer token estimates (`context_layers`); compaction over the history soft cap: restorable stubs, then a summary by the summarizer chain or by code (ADR-025) | P1 lane A, P4 lane F | contracts, store blobs |
 | `app/agent/tokens.py` | Deterministic token estimates (about 4 chars per token) for context budgets and the context bar | P4 lane E | contracts |
 | `app/tools/backends/sim_persist.py` | `PersistentSim`: the SimCluster pickled after every call, so it survives `kill -9` | P2 | sim |
 | `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
@@ -56,6 +57,7 @@ RunExecutor.drive(run_id)  (holds the lease)
   budgets, loop detector
   loop.step(state):
     append step.started
+    compactor.maybe_compact(run)          over the history cap: context.compacted (stubs, summary)
     context.build(state) -> LLMRequest  system + tools (byte-stable) + brief + history
                                          + queued steer + new recitation (history is append-only)
     planner chain.complete(req)          -> LLMResponse (+ failovers)

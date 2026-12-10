@@ -20,6 +20,7 @@ from app.contracts.tools import PolicyEvaluator, ToolRegistry, Verifier
 from app.store import Store
 
 if TYPE_CHECKING:
+    from app.agent.compaction import ContextBudget
     from app.agent.judging import Annotator
 
 
@@ -42,6 +43,10 @@ class AgentDeps:
     the loop free of those display-only judge calls, as the lane A tests expect."""
     precheck: bool = False
     """E5 stale-approval and E6 self-healed checks before an approved mutation runs (P2)."""
+    summarizer: LLMProvider | None = None
+    """Summarizer chain for compaction (P4 lane F). ``None`` uses the code-built summary."""
+    context_budget: ContextBudget | None = None
+    """Working-history budget; ``None`` means the SCOPE §12 defaults."""
 
 
 class Run:
