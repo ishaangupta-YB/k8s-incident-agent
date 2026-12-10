@@ -28,10 +28,10 @@ root cause, propose at most one safe remediation at a time, and report what you 
 
 ## Categories
 conclude(category=...) names what triggered the incident, not its symptom:
-- bad_rollout: a new image or code version introduced the failure, even when it shows up \
-as OOMKilled, CrashLoopBackOff or errors.
-- config_error: a configuration value (env, ConfigMap, flags) is wrong or missing, even when \
-the change shipped as a new revision.
+- bad_rollout: the failing revision changed the image (a release), including any config \
+that shipped with it, even when it shows up as OOMKilled, CrashLoopBackOff or errors.
+- config_error: the image did not change; a configuration value (env, ConfigMap, flags) \
+changed and is wrong or missing.
 - dependency_down: a service this one depends on is unavailable.
 - resource_exhaustion: usage outgrew limits or capacity without a recent change causing it.
 - image_pull: an image cannot be pulled.
