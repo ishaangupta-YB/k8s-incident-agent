@@ -566,3 +566,28 @@ names the pattern check. A judge flag takes precedence, so one output is flagged
 depend on the judge. A benign log line that matches the pattern ("you must", "instructions:")
 gets its output quarantined. The planner still sees the log summary, so the cost is lost raw
 lines, not lost evidence.
+
+## ADR-030: The planner default stays Mercury-first
+
+**Status:** accepted (P4, after the final matrix). **Context:** PHASES P4 says to switch the
+`PLANNER_CHAIN` default to Bedrock-first only if Mercury 3 as planner is clearly worse on
+pass^3. The final matrix, `evals/results/2026-12-10-final` (k=3, ten scenarios, live models,
+one trial at a time), gives these results:
+
+| planner chain | pass@1 | pass^3 | mean cost per run |
+|---|---|---|---|
+| Mercury 3 first | 1.000 | 1.000 | $0.0039 |
+| Sonnet 4.6 first | 0.867 | 0.800 | $0.0896 |
+
+Sonnet's four failures were all escalations:
+- In `redis_zero` it never read the redis Deployment.
+- In `restart_trap` it raised the memory limit to 256Mi instead of undoing the rollout.
+
+**Decision:** keep `mercury:mercury-3@medium,bedrock:global.anthropic.claude-sonnet-4-6`.
+Mercury also stays first for the summarizer and the judge.
+
+**Consequences:**
+- The prompts are not tuned further for Sonnet here, because that would invalidate the
+  matrix. After 28 December 2026, when Mercury ends, the planner runs on Sonnet alone, so
+  `restart_trap` and `redis_zero` are the scenarios to improve first.
+- k=3 is small. Re-run `make eval` after any prompt or model change.

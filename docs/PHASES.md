@@ -569,7 +569,11 @@ Done:
     code instruction pattern that flags injection when the judge does not.
 - Code review and security review over `aca5362..HEAD`: 9 review findings and 1 security
   finding, all fixed with tests (`9435f77`, `2da915b`).
-<!-- P4-EVAL-HANDOFF -->
+- Final matrix (k=3, both chains, `evals/results/2026-12-10-final`, $3.79):
+  - Mercury-first: pass@1 1.000, pass^3 1.000, $0.0039 per run.
+  - Sonnet-first: pass@1 0.867, pass^3 0.800, $0.0896 per run. It failed `redis_zero` and
+    `restart_trap` twice each, all as escalations.
+  - The planner default stays Mercury-first (ADR-030).
 
 Stubbed or faked:
 - Evals run on the sim only, in process, with a scripted operator.

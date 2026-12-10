@@ -251,7 +251,29 @@ and the eval harness.
 planner chains. Graders are code over the event log; judge J (a model) checks that every claim
 in the final report cites a supporting event. Details: [`docs/reference/evals.md`](docs/reference/evals.md).
 
-<!-- EVAL-RESULTS -->
+Final matrix, 2026-12-10 ([`evals/results/2026-12-10-final`](evals/results/2026-12-10-final/results.md)):
+k=3, live models, one trial at a time, 60 trials, $3.79 in all ($2.80 runs, about $0.99 judge J).
+
+| planner chain | pass@1 | pass^3 | mean cost per run | p50 | p95 | judge J pass |
+|---|---|---|---|---|---|---|
+| Mercury 3 first, Sonnet 4.6 fallback | 1.000 | 1.000 | $0.0039 | 9.7 s | 70.9 s | 25/27 |
+| Sonnet 4.6 first, Mercury 3 fallback | 0.867 | 0.800 | $0.0896 | 15.6 s | 39.9 s | 26/28 |
+
+- Mercury-first passed all 30 trials with no failovers. Its p95 comes from `unfixable`, where it
+  keeps investigating for about 70 s before it escalates.
+- Sonnet-first failed 4 trials, all as escalations, in two scenarios:
+  - `redis_zero` (1/3): it found no redis pods and escalated without reading the redis
+    Deployment, which sits at 0 replicas.
+  - `restart_trap` (1/3): after the failed restart, it raised the memory limit to 256Mi (not
+    above the 256 MB allocation) instead of undoing the rollout. The two-attempt cap then
+    escalated.
+- Judge J's four FAILs are all reports that claim more than their citations show. For example,
+  an operator rejection that J cannot see (see Limitations).
+- **Planner default: Mercury-first stays** (ADR-030). It is not worse on pass^3, and it costs
+  about 23 times less per run. After 28 December 2026 the same chain runs on Sonnet 4.6 alone,
+  at the Sonnet-first numbers above.
+- Earlier matrix, with what it found and fixed:
+  [`evals/results/2026-12-10-v1/NOTE.md`](evals/results/2026-12-10-v1/NOTE.md).
 
 ## AI usage
 
