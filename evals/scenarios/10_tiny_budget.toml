@@ -1,0 +1,9 @@
+id = "tiny_budget"
+title = "Tiny budget (3 steps)"
+spec = "ends budget_exceeded cleanly: every tool call closed, reason names the budget"
+faults = ["bad_deploy_oom"]
+operator = "approve_all"
+grader = "tiny_budget"
+
+[budgets]
+max_steps = 3

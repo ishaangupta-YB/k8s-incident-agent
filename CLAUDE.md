@@ -37,7 +37,7 @@ app/
   api.py          FastAPI routes and SSE
   main.py
 tests/            mirrors app/; fixtures/ holds replay recordings
-evals/            scenarios/*.yaml, graders.py, run_evals.py, results/
+evals/            scenarios/*.toml (ADR-028), scenario.py, harness.py, graders.py, judge.py, report.py, run_evals.py, results/
 web/              Vite + React + TS + Tailwind + shadcn/ui
 kind/             cluster.yaml, app.yaml, rbac.yaml, demo-app/
 chaos/            fault scripts

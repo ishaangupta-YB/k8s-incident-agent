@@ -1,0 +1,6 @@
+id = "redis_zero"
+title = "Redis at 0, api not ready"
+spec = "fix targets redis, not api"
+faults = ["redis_zero"]
+operator = "approve_all"
+grader = "redis_zero"
