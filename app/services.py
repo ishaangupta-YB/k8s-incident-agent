@@ -35,6 +35,7 @@ from app.contracts.llm import (
 from app.judge.offline import OfflineJudge
 from app.llm import demo_script
 from app.llm.scripted import RecordingJudge, RecordingLLM, load_recordings, remap_call_ids
+from app.memory import Memory, MemoryStore
 from app.runtime import RunExecutor
 from app.store import Store
 from app.tools.registry import Registry
@@ -105,6 +106,9 @@ class Services:
         return out
 
     async def close(self) -> None:
+        mem = self.executor.deps.memory
+        if mem is not None:
+            await mem.store.close()
         await self.store.close()
 
 
@@ -174,6 +178,7 @@ def build_services(settings: Settings) -> Services:
         precheck=True,
         summarizer=_summarizer(settings),
         context_budget=ContextBudget(history_soft_cap=settings.context_history_tokens),
+        memory=Memory(MemoryStore(settings.db_path), backend) if settings.memory_enabled else None,
     )
     executor = RunExecutor(deps)
     log.info(

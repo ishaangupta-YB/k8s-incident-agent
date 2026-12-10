@@ -26,11 +26,13 @@ from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse, ServerSentEvent
 
 from app import policy
+from app.agent.deps import Run
 from app.clock import parse_iso, to_iso, utc_now
 from app.contracts import api as m
 from app.contracts.common import Alert, RunMode, TargetRef
 from app.contracts.events import Event, RunState
 from app.contracts.tools import ToolError
+from app.memory import Memory, PromotionError
 from app.runtime import ApprovalNotFound, InvalidState, alert_fingerprint
 from app.services import Services
 from app.store import DuplicateEvent, RunNotFound
@@ -488,14 +490,51 @@ async def inject_fault(body: m.FaultInjectRequest, request: Request) -> m.FaultI
     return m.FaultInjectResponse(fault=body.fault, alert=alert, run=run)
 
 
+def _memory(request: Request) -> Memory:
+    mem = svc(request).executor.deps.memory
+    if mem is None:
+        raise ApiError(409, "invalid_state", "long-term memory is off (MEMORY_ENABLED=0)")
+    return mem  # type: ignore[no-any-return]
+
+
 @router.get("/api/memory", response_model=m.MemoryListResponse)
-async def memory() -> m.MemoryListResponse:
-    return m.MemoryListResponse(memories=[])  # long-term memory is a P4 extra
+async def memory(request: Request) -> m.MemoryListResponse:
+    mem = svc(request).executor.deps.memory
+    if mem is None:
+        return m.MemoryListResponse(memories=[])
+    now = mem.store.clock()
+    items = [
+        m.MemoryItem(
+            id=r.id, kind=r.kind, scope=r.scope, content=r.content,
+            source_run_id=r.source_run_id, created_at=r.created_at,
+            last_validated_at=r.last_validated_at, ttl_days=r.ttl_days,
+            promoted_by=r.promoted_by, stale=await mem.stale(r),
+        )
+        for r in await mem.store.list()
+        if not r.expired(now)
+    ]  # fmt: skip
+    return m.MemoryListResponse(memories=items)
 
 
 @router.post("/api/runs/{run_id}/memory/promote", response_model=m.MemoryPromoteResponse)
-async def promote(run_id: str, body: m.MemoryPromoteRequest) -> m.MemoryPromoteResponse:
-    raise ApiError(409, "invalid_state", "long-term memory is not built yet (P4 extra)")
+async def promote(
+    run_id: str, body: m.MemoryPromoteRequest, request: Request
+) -> m.MemoryPromoteResponse:
+    """E35: the operator's "Promote to memory". 404 for an unknown proposal, 409 when it is
+    already promoted (by an operator or a verified resolution)."""
+    s = svc(request)
+    mem = _memory(request)
+    state = await _get(s, run_id)
+    try:
+        memory_id = await mem.promote(
+            Run(s.executor.deps, state), body.proposal_id, f"operator:{body.operator}"
+        )
+    except PromotionError as exc:
+        status = 404 if exc.code == "not_found" else 409
+        code = "not_found" if exc.code == "not_found" else "conflict"
+        raise ApiError(status, code, exc.message) from exc
+    log.info("memory_promoted run_id=%s memory_id=%s operator=%s", run_id, memory_id, body.operator)
+    return m.MemoryPromoteResponse(memory_id=memory_id, proposal_id=body.proposal_id)
 
 
 @router.get("/healthz", response_model=m.HealthResponse)

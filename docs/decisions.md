@@ -446,3 +446,64 @@ history and compacts every few steps (`tests/test_context.py`). Demo runs stay f
 40k cap and never compact. Estimates differ from provider token counts; the meter shows the
 real ones. The summary is model text about untrusted data and is shown to the planner as a
 user message in the `COMPACTION_SUMMARY` format, so it is data, not instructions.
+
+## ADR-026: Episodic memory: code-built episodes, promotion by operator or a clean verified resolution
+
+**Status:** accepted (P4 lane H). **Context:** SCOPE §12 and E35: memory is promoted only by
+an operator click or a verified resolution, because automatic promotion would let a prompt
+injection persist. Recalled memories are data. **Decision:**
+- `app/memory.py`. `MemoryStore` keeps a `memories` table and an FTS5 index in the run
+  database file, with its own connection.
+- Propose: a run that the agent concludes `resolved` or `escalated` appends
+  `memory.proposed` before `run.finished`. The episode is built by code: alert, target, the
+  model's root cause, each mutation with its verify result, the outcome. It is redacted
+  (`app/redact.py`), and instruction-shaped lines are dropped.
+- Promote: by `POST /api/runs/{id}/memory/promote` (`promoted_by=operator:<name>`), or
+  automatically when the outcome is `resolved` with a passing verify after the last mutation
+  **and the run has no `injection.flagged`** (`verified_resolution`). A flag leaves the decision
+  to the operator. The row id is derived from the proposal (`INSERT OR IGNORE`), and
+  `memory.promoted` uses the proposal id as idem key, so retries and double clicks are safe
+  (409 on the second).
+- Recall: before step 1, FTS5 over the alert signature (name, target, summary), filtered by
+  scope `namespace/target`, best 3 by bm25, expired rows skipped (TTL 90 days for episodes,
+  30 for facts, from `last_validated_at`). `memory.recalled` holds them. The context builder
+  shows them after the brief as `<recalled_memories trust="data">` with id, source run and
+  age, as hints to confirm with tools.
+- Staleness: a row stores the target's image at promotion. A different image now means
+  `stale=true` in recall, in `GET /api/memory` and in the planner's view.
+- Memory never blocks a run: recall and propose failures are logged and skipped.
+  `MEMORY_ENABLED=0` turns it off.
+**Consequences:** The root cause is still model text. Redaction and line filtering reduce the
+risk; they do not remove it. That is why a flagged run needs an operator. Recall works by
+lexical match, which fits repeated alerts on the same target and misses paraphrases. There is
+no re-validation flow yet: `last_validated_at` is the promotion time.
+
+## ADR-027: OTel traces are a projection of the event log, sent as hand-encoded OTLP protobuf
+
+**Status:** accepted (P4 lane H). **Context:** SCOPE §15 wants one `invoke_agent` root span per
+run with `chat {model}` and `execute_tool {tool}` children, exported to Phoenix behind
+`OTEL_ENABLED=1`. The SDK and exporter (`opentelemetry-sdk`, `opentelemetry-exporter-otlp`,
+`protobuf`) would be three new dependencies (CLAUDE.md: ask first). Phoenix's documentation
+and user reports disagree on whether its `/v1/traces` accepts JSON, while protobuf is the
+OTLP/HTTP default. **Decision:**
+- `app/otel.py` builds the trace from a run's events when `run.finished` is appended (a store
+  listener starts an export task). Nothing is instrumented inline, so tracing cannot change a
+  run, and `scripts/otel_export.py` can export any finished run again later.
+- The trace id is derived from the run id, and span ids from the event, so a re-export
+  replaces nothing and duplicates nothing.
+- `app/otel_proto.py` encodes `ExportTraceServiceRequest` with about 100 lines of stdlib
+  (varints, length-delimited fields, fixed64 times), and has a small decoder for tests.
+- Attributes: GenAI conventions where they exist (`gen_ai.operation.name`,
+  `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.*`, `gen_ai.tool.*`);
+  OpenInference (`openinference.span.kind`, `llm.token_count.*`,
+  `openinference.project.name`) so Phoenix shows the right kinds; `app.*` for the rest (role,
+  purpose, cost, step, idem key). Policy decisions, approvals, failovers, injection flags,
+  loop trips, budget warnings, verify results and compactions are span events on the root.
+- Tool arguments and results are captured only with `OTEL_CAPTURE_CONTENT=1`. They are
+  redacted at the tool boundary, and arguments are redacted again.
+**Checked live (2026-12-10):** Phoenix 22.3.0 in a scratch virtualenv, a `REPLAY=1` demo run
+with `OTEL_ENABLED=1`. Phoenix stored the trace in its own `k8s-incident-agent` project: 1
+AGENT root (status OK, 23 span events), 16 LLM spans with token counts, 10 TOOL spans. A
+re-export left the span count at 27. **Consequences:** Traces appear when a run finishes, not
+live. A crash between `run.finished` and the export loses that export until the script is
+run. The encoder covers only the fields we send.

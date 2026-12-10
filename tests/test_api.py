@@ -288,3 +288,40 @@ async def test_sse_replay(tmp_path: Path) -> None:
     finally:
         server.should_exit = True
         await task
+
+
+async def test_memory_list_and_promote(tmp_path: Path) -> None:
+    """Lane H: a verified replay resolution promotes itself; a second promote is 409, an
+    unknown proposal 404, and GET /api/memory lists the episode."""
+    s = services_for(tmp_path)
+    async with api_client(s) as c:
+        assert (await c.get("/api/memory")).json() == {"memories": []}
+        run_id = await start_demo_run(c)
+        while True:
+            st = await wait_until(s, run_id, lambda x: x.terminal or x.pending_approval)
+            if st.terminal:
+                break
+            pa = st.pending_approval
+            assert pa is not None
+            r = await c.post(
+                f"/api/runs/{run_id}/approvals/{pa.approval_id}",
+                json={"decision": "approve", "operator": OP},
+            )
+            assert r.status_code == 200, r.text
+            await wait_until(s, run_id, lambda x, a=pa.approval_id: (
+                x.pending_approval is None or x.pending_approval.approval_id != a))  # fmt: skip
+        assert st.status == "resolved", st.status_reason
+        (proposal,) = st.memory_proposals
+        assert proposal.promoted_memory_id is not None
+        items = (await c.get("/api/memory")).json()["memories"]
+        assert [i["id"] for i in items] == [proposal.promoted_memory_id]
+        assert items[0]["promoted_by"] == "verified_resolution" and items[0]["stale"] is False
+        r = await c.post(
+            f"/api/runs/{run_id}/memory/promote",
+            json={"proposal_id": proposal.proposal_id, "operator": OP},
+        )
+        assert r.status_code == 409 and r.json()["error"]["code"] == "conflict"
+        r = await c.post(
+            f"/api/runs/{run_id}/memory/promote", json={"proposal_id": "mp_x", "operator": OP}
+        )
+        assert r.status_code == 404

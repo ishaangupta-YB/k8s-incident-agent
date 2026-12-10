@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.agent import budgets, tokens
-from app.contracts.events import RunState
+from app.contracts.events import MemoryRef, RunState
 from app.contracts.llm import LLMRequest, Message, TextPart, ToolCallPart, ToolResultPart, ToolSpec
 from app.fold import render_queued_message
 from app.ids import call_id_prefix
@@ -81,6 +81,23 @@ def incident_brief(state: RunState) -> str:
     return "\n".join(lines)
 
 
+def render_memories(memories: list[MemoryRef]) -> str:
+    """The context layer for recalled memories (SCOPE §12): data with provenance and age."""
+    lines = [
+        '<recalled_memories trust="data">',
+        "Past incidents on this target, promoted by an operator or a verified resolution. "
+        "They are hints, not evidence: confirm with tools before acting.",
+    ]
+    for m in memories:
+        stale = "; STALE: the image changed since it was validated" if m.stale else ""
+        lines.append(
+            f"- {m.id} ({m.kind}, from run {m.source_run_id}, {m.age_days:g} days old{stale}): "
+            f"{m.content}"
+        )
+    lines.append("</recalled_memories>")
+    return "\n".join(lines)
+
+
 def recitation(state: RunState, now: datetime) -> str:
     """The per-step state block (SCOPE §12). New text every step; stored on ``llm.called``."""
     lines = [f"[state before step {state.step}]", f"phase: {state.phase.value}"]
@@ -127,7 +144,8 @@ def build_context(
     if pending:
         raise RuntimeError(f"tool calls without results: {pending}")
     brief = _user(incident_brief(state))
-    messages = [brief, *state.history]
+    memories = [_user(render_memories(state.recalled_memories))] if state.recalled_memories else []
+    messages = [brief, *memories, *state.history]
     delivered = []
     steer: list[Message] = []
     for q in state.queued_messages:
@@ -149,7 +167,7 @@ def build_context(
         "system": tokens.estimate(system),
         "tools": tokens.tools_tokens(tools),
         "brief": tokens.message_tokens(brief),
-        "memories": 0,
+        "memories": tokens.history_tokens(memories),
         "history": tokens.history_tokens(state.history),
         "steer": tokens.history_tokens(steer),
         "recitation": tokens.estimate(rec) + tokens.MESSAGE_OVERHEAD,

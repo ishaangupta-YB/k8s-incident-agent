@@ -12,6 +12,7 @@ import type {
   ErrorResponse,
   FaultInjectRequest,
   FaultInjectResponse,
+  MemoryListResponse,
   MemoryPromoteRequest,
   MemoryPromoteResponse,
   MessageRequest,
@@ -56,6 +57,7 @@ export interface Backend {
   simulateOutage(provider: string, body: SimulateOutageRequest): Promise<SimulateOutageResponse>
   injectFault(body: FaultInjectRequest): Promise<FaultInjectResponse>
   promoteMemory(runId: string, body: MemoryPromoteRequest): Promise<MemoryPromoteResponse>
+  listMemory(): Promise<MemoryListResponse>
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -99,6 +101,7 @@ export const httpBackend: Backend = {
   simulateOutage: (p, body) => call('POST', `/api/providers/${enc(p)}/simulate_outage`, body),
   injectFault: (body) => call('POST', '/api/sim/faults', body),
   promoteMemory: (id, body) => call('POST', `/api/runs/${enc(id)}/memory/promote`, body),
+  listMemory: () => call('GET', '/api/memory'),
 }
 
 /** Run-scoped blob route (ADR-012). */
@@ -126,6 +129,7 @@ export const api: Backend = {
   simulateOutage: (p, b) => backend.simulateOutage(p, b),
   injectFault: (b) => backend.injectFault(b),
   promoteMemory: (id, b) => backend.promoteMemory(id, b),
+  listMemory: () => backend.listMemory(),
 }
 
 export function errorText(err: unknown): string {
