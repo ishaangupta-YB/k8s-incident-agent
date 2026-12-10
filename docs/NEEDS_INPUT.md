@@ -179,11 +179,10 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
 
 ## G. P4 and P5 (2026-12-10)
 
-- [ ] **G1. Nothing from P4/P5 is pushed. ACTION NEEDED.** The session's permission check
-  refused `git push -u origin claude/magical-fermat-dhj77i` (consistent with CLAUDE.md "do not
-  push"). It was not retried another way. Every P4/P5 commit exists only in the cloud
-  container, which is reclaimed when the session idles. Push the session branch, or approve a
-  push from the session, soon.
+- [x] **G1. Push.** Resolved 2026-12-10. The session's permission check refused the first
+  two push attempts. The author then approved merging and pushing. The session branch was
+  merged into `main` with `--no-ff` (`cbd9841`), and `main` and `claude/magical-fermat-dhj77i`
+  were pushed.
 - [ ] **G2. Hand-label judge J.** `evals/results/<latest>/judge_labels.toml` lists ten judged
   reports (J's FAIL verdicts first). Set `human = "PASS"` or `"FAIL"` for each, then run
   `uv run python -m evals.run_evals --agreement <that file>`. Until then, J's agreement is
@@ -208,6 +207,6 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   account context that should not be committed unredacted. Export them, render them (check
   `--help` of the renderer first), and run the redaction grep from P5 task 3 before committing.
   The curated logs `01` to `05` and `INDEX.md` are in place.
-- [ ] **G8. Tag `v1.0` and push.** Not done here, because nothing can be pushed from this
-  session (G1). After G1, from a clone with the merged branch on `main`:
+- [ ] **G8. Tag `v1.0`.** `main` holds P4 and P5. Tag it after G2, G6 and G7, so the tag
+  includes your sections and transcripts. From an up-to-date clone of `main`:
   `git tag -a v1.0 -m "v1.0" && git push origin main v1.0`.

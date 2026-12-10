@@ -136,7 +136,7 @@ Tick items as they land. Each item points to its spec. Lanes tick only their own
 - [ ] README complete. Every section is written; the author's own-voice rewrite and the time log are left (NEEDS_INPUT G6)
 - [ ] AI log exported, redacted, indexed (all worktree paths). Curated logs 01 to 05, `INDEX.md` and the redaction grep are done; raw exports and `00-planning.md` wait on the author (NEEDS_INPUT G7)
 - [x] Demo video (`docs/media/demo.gif` and `demo.webm`, replay, walkthrough steps 2 to 7; the live injection and kind steps are not recorded)
-- [ ] Fresh-clone check, tag `v1.0`, push. The fresh-clone check passed on 2026-12-10 (`uv sync`, `make test` 595, `make lint`, `REPLAY=1 make sim`, `make demo` resolved; no kind tools in that container). Tag and push wait on NEEDS_INPUT G1 and G8
+- [ ] Fresh-clone check, tag `v1.0`, push. The fresh-clone check passed on 2026-12-10 (`uv sync`, `make test` 595, `make lint`, `REPLAY=1 make sim`, `make demo` resolved; no kind tools in that container). `main` was pushed on 2026-12-10 (`cbd9841`); the `v1.0` tag waits on NEEDS_INPUT G8
 
 ## P6 deploy (optional)
 
