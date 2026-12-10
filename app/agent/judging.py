@@ -44,6 +44,8 @@ from app.contracts.llm import (
 log = logging.getLogger(__name__)
 
 INJECTION_THRESHOLD = 0.5
+PATTERN_PROVIDER = "code:instruction-pattern"
+"""``injection.flagged`` provider when the code pattern, not a judge, flagged the output."""
 SPAN_MIN_CONFIDENCE = 0.5
 MAX_JUDGE_CHARS = 20_000
 
@@ -188,25 +190,48 @@ class Annotator:
         if tool == "get_logs":
             await self._log_spans(run, call, text, source_seq)
         res = await self._ask(run, text, {"injection": INJECTION_Q}, "injection")
-        if res is None:
-            return
-        ans = res.answers.get("injection")
-        if isinstance(ans, NoulAnswer) and ans.probability >= INJECTION_THRESHOLD:
-            excerpt = injection_excerpt(quarantine.raw_part(text))
-            await run.emit(
-                EventType.INJECTION_FLAGGED,
-                {
-                    "source_seq": source_seq,
-                    "tool_call_id": call.id,
-                    "probability": ans.probability,
-                    "excerpt": excerpt,
-                    "provider": res.provider,
-                    "calibrated": res.calibrated,
-                },
-                actor="agent",
-            )
-            await self._quarantine(run, call, tool, source, content, source_seq, excerpt,
-                                   ans.probability)  # fmt: skip
+        ans = res.answers.get("injection") if res is not None else None
+        if (
+            res is not None
+            and isinstance(ans, NoulAnswer)
+            and ans.probability >= INJECTION_THRESHOLD
+        ):
+            await self._flag(run, call, tool, source, content, source_seq, text,
+                             ans.probability, res.provider, res.calibrated)  # fmt: skip
+        elif quarantine.instruction_like(content):
+            # ADR-029: a backstop for a judge that scores a known pattern low or is down.
+            await self._flag(run, call, tool, source, content, source_seq, content,
+                             1.0, PATTERN_PROVIDER, False)  # fmt: skip
+
+    async def _flag(
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        source: str,
+        content: str,
+        source_seq: int,
+        text: str,
+        probability: float,
+        provider: str,
+        calibrated: bool,
+    ) -> None:
+        excerpt = injection_excerpt(quarantine.raw_part(text))
+        await run.emit(
+            EventType.INJECTION_FLAGGED,
+            {
+                "source_seq": source_seq,
+                "tool_call_id": call.id,
+                "probability": probability,
+                "excerpt": excerpt,
+                "provider": provider,
+                "calibrated": calibrated,
+            },
+            actor="agent",
+        )
+        by = "an instruction-pattern check" if provider == PATTERN_PROVIDER else None
+        await self._quarantine(run, call, tool, source, content, source_seq, excerpt,
+                               probability, by)  # fmt: skip
 
     async def _quarantine(
         self,
@@ -218,12 +243,14 @@ class Annotator:
         source_seq: int,
         excerpt: str,
         probability: float,
+        flagged_by: str | None = None,
     ) -> None:
         """ADR-023: replace the planner's copy of a flagged output with its quarantined view
         before the planner ever sees it (results reach the model only in the next turn)."""
         stub = quarantine.quarantined_view(
             seq=source_seq, tool=tool, source=source or f"tool:{tool}", content=content,
             excerpt=excerpt, probability=probability,
+            **({"flagged_by": flagged_by} if flagged_by else {}),
         )  # fmt: skip
         before = tokens.history_tokens(run.state.history)
         old = next(
