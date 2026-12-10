@@ -180,3 +180,14 @@ def test_same_action_catches_an_undo_without_revision() -> None:
     assert not same_action("rollout_undo", a, "set_memory_limit", {"ns": "demo", "name": "api"})
     lim = {"ns": "demo", "name": "api", "limit": "256Mi"}
     assert not same_action("set_memory_limit", lim, "set_memory_limit", {**lim, "limit": "200Mi"})
+
+
+async def test_flaky_first_read_times_out(tmp_path: Path) -> None:
+    from app.contracts.tools import ListPodsArgs, ToolError
+    from evals.scenario import apply_setup
+
+    sim = PersistentSim(tmp_path / "sim.pkl")
+    await sim.inject_fault("flaky_tools")
+    await apply_setup(sim, "flaky_first_read")
+    with pytest.raises(ToolError):
+        await sim.list_pods(ListPodsArgs(ns="demo"))

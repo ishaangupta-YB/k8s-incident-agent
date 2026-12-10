@@ -170,6 +170,8 @@ async def _drive(
         budgets_=scenario.run_budgets(),
         backend="sim",
     )
+    if scenario.steer:
+        await s.executor.post_message(rid, scenario.steer, OPERATOR)
     operator = ScriptedOperator(s, rid, scenario.operator)
     t0 = time.monotonic()
     s.executor.spawn(rid)
