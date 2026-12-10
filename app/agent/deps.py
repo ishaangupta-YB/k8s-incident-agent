@@ -47,6 +47,9 @@ class AgentDeps:
     """Summarizer chain for compaction (P4 lane F). ``None`` uses the code-built summary."""
     context_budget: ContextBudget | None = None
     """Working-history budget; ``None`` means the SCOPE §12 defaults."""
+    memory: Any = None
+    """``app.memory.Memory`` (P4 lane H): recall at run start, propose at run end. ``None``
+    turns long-term memory off."""
 
 
 class Run:

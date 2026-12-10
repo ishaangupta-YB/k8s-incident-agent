@@ -283,6 +283,7 @@ export const mockBackend: Backend = {
   },
   promoteMemory: async (_id, body) =>
     delay({ memory_id: `mem_mock_${body.proposal_id}`, proposal_id: body.proposal_id }),
+  listMemory: async () => delay({ memories: [] }),
 }
 
 /** The dev self-check from the lane D brief, run against the same fixtures the mock replays. */

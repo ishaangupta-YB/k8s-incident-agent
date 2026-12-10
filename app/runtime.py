@@ -129,6 +129,8 @@ class RunExecutor:
             run.state = await self.reconcile_inflight(run.state)
             if self.deps.annotator is not None and not run.state.steps:
                 await self.deps.annotator.triage(run)
+            if self.deps.memory is not None and not run.state.steps:
+                await self._recall(run)
             while not run.state.terminal:
                 if await self._boundary(run):
                     break
@@ -189,6 +191,13 @@ class RunExecutor:
                 )
                 return True
         return False
+
+    async def _recall(self, run: Run) -> None:
+        try:
+            await self.deps.memory.recall(run)
+        except Exception as exc:  # memory is an extra: it never stops a run
+            log.warning("memory_recall_failed run_id=%s error=%s", run.run_id, exc)
+        await run.refresh()
 
     async def _outputs(self, run: Run) -> dict[str, str]:
         """tool_call_id -> output digest, from ``tool.completed`` events (history may be

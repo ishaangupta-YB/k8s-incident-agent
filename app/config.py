@@ -92,6 +92,7 @@ class Settings:
     debounce_s: float = 30.0
     cooldown_s: float = 300.0
     approval_check_s: float = 5.0
+    memory_enabled: bool = True
     context_history_tokens: int = 40_000
     """Soft cap of the working-history layer (SCOPE §12); compaction keeps it under."""
 
@@ -137,5 +138,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         debounce_s=float(get("DEBOUNCE_S") or 30),
         cooldown_s=float(get("COOLDOWN_S") or 300),
         approval_check_s=float(get("APPROVAL_CHECK_S") or 5),
+        memory_enabled=_flag(get("MEMORY_ENABLED") or "1"),
         context_history_tokens=int(get("CONTEXT_HISTORY_TOKENS") or 40_000),
     )

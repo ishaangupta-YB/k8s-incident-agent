@@ -182,3 +182,7 @@ export interface MemoryItem {
   promoted_by: string
   stale: boolean
 }
+
+export interface MemoryListResponse {
+  memories: MemoryItem[]
+}

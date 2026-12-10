@@ -446,3 +446,34 @@ history and compacts every few steps (`tests/test_context.py`). Demo runs stay f
 40k cap and never compact. Estimates differ from provider token counts; the meter shows the
 real ones. The summary is model text about untrusted data and is shown to the planner as a
 user message in the `COMPACTION_SUMMARY` format, so it is data, not instructions.
+
+## ADR-026: Episodic memory: code-built episodes, promotion by operator or a clean verified resolution
+
+**Status:** accepted (P4 lane H). **Context:** SCOPE §12 and E35: memory is promoted only by
+an operator click or a verified resolution, because automatic promotion would let a prompt
+injection persist. Recalled memories are data. **Decision:**
+- `app/memory.py`. `MemoryStore` keeps a `memories` table and an FTS5 index in the run
+  database file, with its own connection.
+- Propose: a run that the agent concludes `resolved` or `escalated` appends
+  `memory.proposed` before `run.finished`. The episode is built by code: alert, target, the
+  model's root cause, each mutation with its verify result, the outcome. It is redacted
+  (`app/redact.py`), and instruction-shaped lines are dropped.
+- Promote: by `POST /api/runs/{id}/memory/promote` (`promoted_by=operator:<name>`), or
+  automatically when the outcome is `resolved` with a passing verify after the last mutation
+  **and the run has no `injection.flagged`** (`verified_resolution`). A flag leaves the decision
+  to the operator. The row id is derived from the proposal (`INSERT OR IGNORE`), and
+  `memory.promoted` uses the proposal id as idem key, so retries and double clicks are safe
+  (409 on the second).
+- Recall: before step 1, FTS5 over the alert signature (name, target, summary), filtered by
+  scope `namespace/target`, best 3 by bm25, expired rows skipped (TTL 90 days for episodes,
+  30 for facts, from `last_validated_at`). `memory.recalled` holds them. The context builder
+  shows them after the brief as `<recalled_memories trust="data">` with id, source run and
+  age, as hints to confirm with tools.
+- Staleness: a row stores the target's image at promotion. A different image now means
+  `stale=true` in recall, in `GET /api/memory` and in the planner's view.
+- Memory never blocks a run: recall and propose failures are logged and skipped.
+  `MEMORY_ENABLED=0` turns it off.
+**Consequences:** The root cause is still model text. Redaction and line filtering reduce the
+risk; they do not remove it. That is why a flagged run needs an operator. Recall works by
+lexical match, which fits repeated alerts on the same target and misses paraphrases. There is
+no re-validation flow yet: `last_validated_at` is the promotion time.

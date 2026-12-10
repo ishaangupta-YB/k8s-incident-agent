@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Pill } from '@/components/bits'
 import { api, errorText } from '@/lib/api'
-import type { RunSummary } from '@/lib/api-types'
+import type { MemoryItem, RunSummary } from '@/lib/api-types'
 import { clock, usd } from '@/lib/format'
 import { runHref } from '@/lib/hooks'
 import type { ReactNode } from 'react'
@@ -80,6 +80,57 @@ export function RunsList({ toolbar }: { toolbar?: ReactNode }) {
           </tbody>
         </table>
       )}
+      <MemoryPanel />
     </div>
+  )
+}
+
+/** Long-term memory (SCOPE section 12): promoted episodes, newest first. */
+function MemoryPanel() {
+  const [items, setItems] = useState<MemoryItem[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = () =>
+      api
+        .listMemory()
+        .then((r) => alive && (setItems(r.memories), setErr(null)))
+        .catch((e: unknown) => alive && setErr(errorText(e)))
+    void load()
+    const t = setInterval(load, 10000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="text-sm font-medium">Long-term memory</h3>
+      {err && <div className="text-xs text-red-700">{err}</div>}
+      {items && items.length === 0 && (
+        <div className="text-muted-foreground text-xs">
+          nothing promoted yet: a verified resolution or an operator&apos;s &quot;Promote to memory&quot; adds one
+        </div>
+      )}
+      {items?.map((m) => (
+        <div key={m.id} className="rounded border p-2 text-xs">
+          <div className="text-muted-foreground flex flex-wrap items-center gap-1.5">
+            <span className="font-mono">{m.id}</span>
+            <Pill>{m.kind}</Pill>
+            <span>{m.scope}</span>
+            <span>· {m.promoted_by}</span>
+            <span>· created {clock(m.created_at)}</span>
+            <span>· ttl {m.ttl_days} d</span>
+            {m.stale && <Pill tone="warn">stale: image changed</Pill>}
+            {m.source_run_id && (
+              <a className="text-sky-700 hover:underline" href={runHref(m.source_run_id)}>
+                source run
+              </a>
+            )}
+          </div>
+          <div className="mt-1">{m.content}</div>
+        </div>
+      ))}
+    </section>
   )
 }
