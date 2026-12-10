@@ -86,6 +86,8 @@ class FakeBackend:
         self.transient_reads = 0
         self.on_mutation: Hook | None = None
         self.on_read: Hook | None = None
+        self.read_text: dict[str, str] = {}
+        """tool -> fixed output text, instead of the default one-line summary."""
         self.healthy_after = {"rollout_undo"}
 
     @property
@@ -107,6 +109,8 @@ class FakeBackend:
         if self.transient_reads > 0:
             self.transient_reads -= 1
             raise ToolError(ToolErrorClass.TRANSIENT, "timeout", retryable=True)
+        if tool in self.read_text:
+            return self.read_text[tool]
         d = self.dep
         return f"{tool}: revision {d.revision} ready {d.ready}/{d.replicas} restarts {d.restarts}"
 

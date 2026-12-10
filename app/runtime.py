@@ -167,7 +167,7 @@ class RunExecutor:
         if cap is not None:  # invariant 13
             await finish_run(run, "budget_exceeded", reason=cap.describe(), actor="system")
             return True
-        trip = None if pending else loop_detector.check(run.state)
+        trip = None if pending else loop_detector.check(run.state, await self._outputs(run))
         if trip is not None:
             await run.emit(
                 EventType.LOOP_DETECTED,
@@ -189,6 +189,15 @@ class RunExecutor:
                 )
                 return True
         return False
+
+    async def _outputs(self, run: Run) -> dict[str, str]:
+        """tool_call_id -> output digest, from ``tool.completed`` events (history may be
+        compacted; the event log is not)."""
+        return {
+            e.payload.tool_call_id: loop_detector.output_digest(e.payload.content)
+            for e in await self.store.events_since(run.run_id, 0)
+            if e.type == EventType.TOOL_COMPLETED
+        }
 
     async def reconcile_inflight(self, state: RunState) -> RunState:
         """E1: give every ``tool.started`` without a terminal event one. A mutation that

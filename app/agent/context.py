@@ -89,6 +89,14 @@ def recitation(state: RunState, now: datetime) -> str:
         lines.append("hypotheses: none yet (call update_plan)")
     used = ", ".join(f"{s.budget} {s.used:g}/{s.limit:g}" for s in budgets.usage(state, now))
     lines.append(f"budget: {used}")
+    for s in budgets.usage(state, now):
+        if s.budget == "steps" and s.ratio >= 1.0:
+            lines.append(f"budget warning: this is the last step ({s.describe()}); conclude now")
+        elif s.ratio >= budgets.WARN_AT:
+            lines.append(
+                f"budget warning: {s.budget} at {int(s.ratio * 100)}% ({s.used:g}/{s.limit:g}); "
+                "the run ends as budget_exceeded at 100%, so conclude soon"
+            )
     lv = state.last_verify
     if lv is not None:
         verdict = "passed" if lv.passed else "failed"

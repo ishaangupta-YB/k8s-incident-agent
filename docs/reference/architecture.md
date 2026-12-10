@@ -22,6 +22,9 @@ One process, one SQLite file, one event log. Spec: `docs/SCOPE.md` section 5. De
 | `app/judge/` | Mercury Decide client, Bedrock judge, judge chain | P1 lane C | contracts, httpx, anthropic |
 | `app/services.py` | `build_services(settings)`: store, backend, registry, planner and judge chains (live, record or replay), annotator, executor. Built once per process | P2 | everything below `api` |
 | `app/agent/judging.py` | `Annotator`: triage at run start, `log_spans` and injection checks after untrusted results | P2 | contracts |
+| `app/agent/loop_detector.py`, `app/agent/budgets.py` | Loop detector (`repeat`, `denied_repeat`, `no_new_evidence` on output digests from `tool.completed` events, ADR-024); budgets with 80% warnings and terminal `budget_exceeded`, wall clock net of operator wait | P1 lane A, P4 lane E | contracts |
+| `app/agent/quarantine.py` | Code-built log summary (`error_signatures`, counts, `first_seen`) at the start of every `get_logs` result; quarantined view that replaces a judge-flagged output in the planner's history (ADR-023) | P4 lane E | contracts |
+| `app/agent/tokens.py` | Deterministic token estimates (about 4 chars per token) for context budgets and the context bar | P4 lane E | contracts |
 | `app/tools/backends/sim_persist.py` | `PersistentSim`: the SimCluster pickled after every call, so it survives `kill -9` | P2 | sim |
 | `app/llm/demo_script.py`, `app/judge/offline.py` | Replay mode without keys: history-driven demo planner, rule-based judge | P2 | contracts |
 | `app/api.py`, `app/main.py` | FastAPI routes (SCOPE §9), SSE (`EventHub` fed by store listeners), dedupe, debounce, cooldown, app lifespan, maintenance task, `web/dist` | P2 | everything |
