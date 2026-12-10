@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agent import actions, approvals
+from app.agent.compaction import Compactor, ContextBudget
 from app.agent.context import build_context
 from app.agent.deps import AgentDeps, Run
 from app.agent.finish import finish_run
@@ -63,6 +64,7 @@ class AgentLoop:
         self.deps = deps
         self.tools = deps.registry.specs()
         self.system = build_system_prompt(self.tools)
+        self.compactor = Compactor(deps.context_budget or ContextBudget(), deps.summarizer)
 
     # -- state queries ---------------------------------------------------------------------
 
@@ -89,6 +91,7 @@ class AgentLoop:
         if last is None or last.provider is not None or last.tool_call_ids:
             await run.emit(EventType.STEP_STARTED, {"step": st.step + 1, "phase": st.phase})
         # else: the step started but its model call never completed; reuse it
+        await self.compactor.maybe_compact(run)
         st = run.state
         ctx = build_context(st, self.tools, self.system, self.deps.clock())
         try:
@@ -131,6 +134,7 @@ class AgentLoop:
                 "parts": resp.parts,
                 "delivered_message_seqs": ctx.delivered_message_seqs,
                 "recitation": ctx.recitation,
+                "context_layers": ctx.layers,
                 "request_id": resp.request_id,
             },
         )

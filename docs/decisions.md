@@ -413,3 +413,36 @@ kind, api recovered at once. **Decision:**
 **Consequences:** The `LOOP_NUDGE` text (a frozen contract string) reads "Do not repeat this
 call" for a `no_new_evidence` trip too, with `-` as the tool. The recitation now warns the
 model at 80% of any budget and on the last step.
+
+## ADR-025: Compaction before each planner call: restorable stubs first, then a summary
+
+**Status:** accepted (P4 lane F). **Context:** SCOPE §12 gives the working history a soft
+cap of about 40k tokens, then asks for restorable stubs, compaction by the summarizer chain
+and a context bar. History must stay append-only between compactions (ADR-016), and every
+tool result must keep its tool call (invariant 9). **Decision:**
+- `app/agent/compaction.py` runs in `_new_step`, after `step.started` and before the context
+  is built. Under the cap (`CONTEXT_HISTORY_TOKENS`, default 40 000 estimated tokens) it
+  does nothing.
+- Over the cap it first replaces tool results outside the 4 most recent tool messages with a
+  one-line stub: `[output elided: seq N, tool, about T tokens; restore with
+  fetch_blob(handle="blob_...")]`. A result without a blob gets one, from its
+  `tool.completed` content, so every stub can be restored. Errors, quarantined views and
+  results under 120 tokens stay.
+- If the history is still over 60% of the cap, the oldest messages are summarized. The cut is
+  the smallest one that brings the rest under 60%, at a user message, keeping the last 8
+  messages, and such that every kept tool result still has its call in the kept history
+  (`safe_cut`; a verify note can sit between a call and a later result of the same turn).
+- The summarizer chain writes the summary (Mercury 3 `instant`, Haiku 4.5 fallback), recorded
+  as `llm.called(role=summarizer, purpose=compaction)`. If the chain fails, or in replay mode,
+  a code-built summary (one line per call with its seq and outcome) is used: compaction never
+  ends a run.
+- Stubs and summary go in one `context.compacted` event. Fold applies stubs, then the
+  summary, then drops reasoning blocks (ADR-016).
+- Token counts are estimates (`app/agent/tokens.py`, about 4 characters per token).
+  `llm.called.context_layers` carries system, tools, brief, memories, history, steer and
+  recitation for the UI context bar.
+**Consequences:** A 60-step scripted run with a 6 000-token cap stays near 3 500 tokens of
+history and compacts every few steps (`tests/test_context.py`). Demo runs stay far below the
+40k cap and never compact. Estimates differ from provider token counts; the meter shows the
+real ones. The summary is model text about untrusted data and is shown to the planner as a
+user message in the `COMPACTION_SUMMARY` format, so it is data, not instructions.

@@ -5,16 +5,19 @@ Messages: the incident brief (fixed for the run once triage is done), then ``sta
 recitation block. The caller stores the recitation and the delivered seqs on ``llm.called``,
 and fold appends the same strings to history, so history equals what the model saw.
 
-P1 scope: recitation and truncation awareness only. Layer budgets come in P4 lane F.
+Every request also carries a token estimate per layer (``layers``: system, tools, brief,
+memories, history, steer, recitation), stored on ``llm.called.context_layers`` for the UI
+context bar. Keeping the history layer under its cap is ``app/agent/compaction.py``'s job
+(P4 lane F); it runs before this builder.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.agent import budgets
+from app.agent import budgets, tokens
 from app.contracts.events import RunState
 from app.contracts.llm import LLMRequest, Message, TextPart, ToolCallPart, ToolResultPart, ToolSpec
 from app.fold import render_queued_message
@@ -26,6 +29,7 @@ class StepContext:
     request: LLMRequest
     recitation: str
     delivered_message_seqs: list[int]
+    layers: dict[str, int] = field(default_factory=dict)
 
 
 def _user(text: str) -> Message:
@@ -122,11 +126,14 @@ def build_context(
     pending = unanswered_calls(state.history)
     if pending:
         raise RuntimeError(f"tool calls without results: {pending}")
-    messages = [_user(incident_brief(state)), *state.history]
+    brief = _user(incident_brief(state))
+    messages = [brief, *state.history]
     delivered = []
+    steer: list[Message] = []
     for q in state.queued_messages:
-        messages.append(_user(render_queued_message(q)))
+        steer.append(_user(render_queued_message(q)))
         delivered.append(q.seq)
+    messages.extend(steer)
     rec = recitation(state, now)
     messages.append(_user(rec))
     request = LLMRequest(
@@ -138,7 +145,18 @@ def build_context(
         run_id=state.run_id,
         step=state.step,
     )
-    return StepContext(request=request, recitation=rec, delivered_message_seqs=delivered)
+    layers = {
+        "system": tokens.estimate(system),
+        "tools": tokens.tools_tokens(tools),
+        "brief": tokens.message_tokens(brief),
+        "memories": 0,
+        "history": tokens.history_tokens(state.history),
+        "steer": tokens.history_tokens(steer),
+        "recitation": tokens.estimate(rec) + tokens.MESSAGE_OVERHEAD,
+    }
+    return StepContext(
+        request=request, recitation=rec, delivered_message_seqs=delivered, layers=layers
+    )
 
 
 def build_request(state: RunState, tools: list[ToolSpec], system: str, now: datetime) -> LLMRequest:

@@ -184,13 +184,22 @@ function InlineEvent({ e }: { e: Event }): ReactNode {
           {e.payload.tool ?? '-'} · {e.payload.action}
         </Line>
       )
-    case 'context.compacted':
+    case 'context.compacted': {
+      const quarantine = e.payload.cleared.some((c) => c.startsWith('quarantined'))
       return (
-        <Line e={e}>
-          context compacted {tokens(e.payload.tokens_before)} <ArrowRight className="size-3" />{' '}
+        <Line e={e} tone={quarantine ? 'text-amber-900' : undefined}>
+          {quarantine ? <Pill tone="warn">quarantine</Pill> : 'context compacted'}{' '}
+          {tokens(e.payload.tokens_before)} <ArrowRight className="size-3" />{' '}
           {tokens(e.payload.tokens_after)} tokens · {e.payload.cleared.join(', ')}
+          {e.payload.summary && (
+            <details className="text-muted-foreground mt-1 basis-full text-xs">
+              <summary className="cursor-pointer">summary of {e.payload.summarized_messages} messages</summary>
+              <pre className="whitespace-pre-wrap">{e.payload.summary}</pre>
+            </details>
+          )}
         </Line>
       )
+    }
     case 'memory.recalled':
       return <Line e={e}>recalled {e.payload.memories.length} memories</Line>
     case 'memory.proposed':

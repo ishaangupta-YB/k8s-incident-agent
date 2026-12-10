@@ -44,7 +44,7 @@ export function ConnectionIndicator({
 const LAYER_COLORS = ['bg-sky-600', 'bg-sky-400', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500']
 
 function ContextBar({ layers }: { layers: Record<string, number> }) {
-  const entries = Object.entries(layers)
+  const entries = Object.entries(layers).filter(([, v]) => v > 0)
   const total = entries.reduce((a, [, v]) => a + v, 0)
   if (total === 0) return <div className="text-muted-foreground text-xs">context: no layer data</div>
   return (
