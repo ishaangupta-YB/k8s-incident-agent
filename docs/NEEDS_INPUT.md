@@ -176,3 +176,38 @@ E1 and E2 are resolved: the lanes were resumed, merged with `--no-ff` and pushed
   peeled to `e4b5e14e0ef40f6b482857d27e12f76943a81142` (the P3 merge on `main`). Do not
   recreate or move it.**
 
+
+## G. P4 and P5 (2026-12-10)
+
+- [ ] **G1. Nothing from P4/P5 is pushed. ACTION NEEDED.** The session's permission check
+  refused `git push -u origin claude/magical-fermat-dhj77i` (consistent with CLAUDE.md "do not
+  push"). It was not retried another way. Every P4/P5 commit exists only in the cloud
+  container, which is reclaimed when the session idles. Push the session branch, or approve a
+  push from the session, soon.
+- [ ] **G2. Hand-label judge J.** `evals/results/<latest>/judge_labels.toml` lists ten judged
+  reports (J's FAIL verdicts first). Set `human = "PASS"` or `"FAIL"` for each, then run
+  `uv run python -m evals.run_evals --agreement <that file>`. Until then, J's agreement is
+  "pending" in the README.
+- [ ] **G3. Scenario files are TOML, not YAML** (ADR-028: `tomllib` is stdlib, `pyyaml` would
+  be a new dependency). CLAUDE.md's layout line was updated. Say if you want YAML and the
+  dependency.
+- [ ] **G4. Four graders read SCOPE's intent rather than its words** (scenarios 5, 7, 9, 10;
+  ADR-028). Each change came from a trace in `evals/results/2026-12-10-v1`. Please confirm or
+  overrule them; the graders are small functions in `evals/graders.py`.
+- [ ] **G5. Two agent changes came out of the evals:** the planner prompt now defines the
+  incident categories, and a code instruction pattern flags injection when the judge does not
+  (ADR-029). Both changed `agent_version`. Recorded replays still match, because
+  `story_signature` does not include the system prompt.
+- [ ] **G6. README sections in your own voice, and the time log.** PHASES P5 task 2 asks the
+  author to write "design decisions", "state and context handling" and "operator UX and safety".
+  Claude wrote drafts, marked in the README. Rewrite them, and fill the time log table (core
+  versus beyond the timebox). Check the two summary columns in `docs/ai-log/INDEX.md` too.
+- [ ] **G7. Raw transcripts.** PHASES P5 task 3 wants the raw JSONL of every session, rendered,
+  plus `00-planning.md` from the claude.ai planning conversation. The local worktree sessions
+  live on your machine (`~/.claude/projects/`), and the cloud sessions' transcripts carry
+  account context that should not be committed unredacted. Export them, render them (check
+  `--help` of the renderer first), and run the redaction grep from P5 task 3 before committing.
+  The curated logs `01` to `05` and `INDEX.md` are in place.
+- [ ] **G8. Tag `v1.0` and push.** Not done here, because nothing can be pushed from this
+  session (G1). After G1, from a clone with the merged branch on `main`:
+  `git tag -a v1.0 -m "v1.0" && git push origin main v1.0`.

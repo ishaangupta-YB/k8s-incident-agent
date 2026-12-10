@@ -20,9 +20,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import ApiError, Debouncer, EventHub, error_response, router
+from app.api_memory import router as memory_router
 from app.clock import parse_iso, utc_now
 from app.config import Settings, load_settings
 from app.contracts.common import RunStatus
+from app.otel import OtelExporter
 from app.services import Services, build_services
 
 log = logging.getLogger("app")
@@ -66,6 +68,13 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         app.state.hub = EventHub()
         app.state.debouncer = Debouncer(cfg.debounce_s, cooldown_s=cfg.cooldown_s)
         s.store.add_listener(app.state.hub.on_event)
+        exporter = None
+        if cfg.otel_enabled:
+            exporter = OtelExporter(
+                s.store, cfg.otel_endpoint, capture_content=cfg.otel_capture_content
+            )
+            s.store.add_listener(exporter.on_event)
+            log.info("otel_enabled endpoint=%s", cfg.otel_endpoint)
         recovered = await s.executor.recover_on_startup()
         log.info("startup_recovery runs=%d", len(recovered))
         task = asyncio.create_task(maintenance(s, cfg.approval_check_s), name="maintenance")
@@ -76,6 +85,9 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             with contextlib.suppress(asyncio.CancelledError):
                 await task
             s.store.remove_listener(app.state.hub.on_event)
+            if exporter is not None:
+                s.store.remove_listener(exporter.on_event)
+                await exporter.drain()
             for t in list(s.executor._tasks.values()):
                 t.cancel()
             if services is None:
@@ -99,6 +111,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         return error_response(500, "internal", type(exc).__name__)
 
     app.include_router(router)
+    app.include_router(memory_router)
 
     if WEB_DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets", check_dir=False), "assets")

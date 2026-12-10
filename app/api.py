@@ -488,16 +488,6 @@ async def inject_fault(body: m.FaultInjectRequest, request: Request) -> m.FaultI
     return m.FaultInjectResponse(fault=body.fault, alert=alert, run=run)
 
 
-@router.get("/api/memory", response_model=m.MemoryListResponse)
-async def memory() -> m.MemoryListResponse:
-    return m.MemoryListResponse(memories=[])  # long-term memory is a P4 extra
-
-
-@router.post("/api/runs/{run_id}/memory/promote", response_model=m.MemoryPromoteResponse)
-async def promote(run_id: str, body: m.MemoryPromoteRequest) -> m.MemoryPromoteResponse:
-    raise ApiError(409, "invalid_state", "long-term memory is not built yet (P4 extra)")
-
-
 @router.get("/healthz", response_model=m.HealthResponse)
 async def healthz(request: Request) -> m.HealthResponse:
     from app.contracts import CONTRACT_VERSION

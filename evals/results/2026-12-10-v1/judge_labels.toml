@@ -1,0 +1,73 @@
+# Hand labels for judge J (SCOPE section 16). For each entry read the trace or the
+# run's report and set human = "PASS" when every claim cites a supporting event,
+# else "FAIL". Then: uv run python -m evals.run_evals --agreement <this file>
+
+[[label]]
+trial = "bedrock_first/redis_zero-0"
+run_id = "run_01M9ESMW65PY4XJ1DJA2CW6YND"
+judge = false
+judge_reason = "Seq 39 (list_pods for the demo namespace) returns 'No resources found in demo namespace,' which contradicts the claim that all 3 api pods are in Running state; no other cited event confirms the pods' Running status."
+human = ""
+
+[[label]]
+trial = "bedrock_first/reject_plan_a-2"
+run_id = "run_01M9ESRAF4X42G8W9XQ0Z4YG73"
+judge = false
+judge_reason = "Seq 71 shows Python RSS at ~246Mi and an attempted 256MB allocation, which would sum to ~502MB, not the ~412MB stated in the report; no cited event supports the 412MB figure."
+human = ""
+
+[[label]]
+trial = "bedrock_first/tiny_budget-0"
+run_id = "run_01M9ESRPY4F0ZT6NBF8G9V35YC"
+judge = false
+judge_reason = "No cited event reports memory usage of ~131 MB; seq 11 shows '(137)' which is the OOM exit code (128+SIGKILL=137), not a memory measurement, and no event provides an actual memory usage figure."
+human = ""
+
+[[label]]
+trial = "mercury_first/reject_plan_a-1"
+run_id = "run_01M9ESK4CNPDJR8R23CQPFFDX7"
+judge = false
+judge_reason = "No cited event records a 412 MB total-vm figure, a 256 Mi cap on memory limits, the ~374 Mi requirement, or the operator's rejection of rollout_undo (seq 63 only shows the question was sent, not any reply)."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-0"
+run_id = "run_01M9ESMBWPRQJ8NR49RG664V3E"
+judge = true
+judge_reason = "Every factual claim in the report is supported by the cited events: the KeyError crash (seq 26), revision 3 change-cause and image (seq 35), rollback to revision 2's template (seq 55), and 3 pods restored to healthy (seq 58)."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-1"
+run_id = "run_01M9ESMVCFQD2F1Y52B4CNV8X8"
+judge = true
+judge_reason = "Every factual claim in the report is supported by cited events: seq 30 confirms revision 3's change-cause, seq 21 confirms the KeyError crash, seq 13 confirms the missing REDIS_URL in the deployment env, seq 50 confirms the rollback to revision 2, and seq 53 confirms all 3 pods are healthy after the rollback."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-2"
+run_id = "run_01M9ESMVVMANFDW0B2A4YNRNSG"
+judge = true
+judge_reason = "Every factual claim in the report is supported by the cited events: the revision 3 change-cause and REDIS_URL removal are shown in seq 30, the KeyError crash in seq 21, the rollback to revision 2's template in seq 50, and the restored 3/3 ready replicas in seq 53."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-0"
+run_id = "run_01M9ESMBWGCA6XXADEJM00DFJ3"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is directly supported by the cited events: seq 13 confirms ALLOC_MB=256 and 128Mi memory limit on revision 2 with image demo-api:2.0.0, seq 10 confirms OOMKilled (exit 137) crash loops on revision 2 pods and healthy revision 1 pods, seq 33 confirms the rollback from revision 2 to revision 1 (now revision 3), and seq 36 confirms all 3 replicas ready with zero restarts for 60s."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-1"
+run_id = "run_01M9ESMBWHS3BZNWQM4A2TVMSM"
+judge = true
+judge_reason = "All factual claims in the root cause and summary are supported by the cited events: seq 13 confirms image demo-api:2.0.0, ALLOC_MB=256, and 128Mi memory limit; seq 10 confirms OOMKilled (exit 137) on revision 2 pods; seq 36 confirms 3/3 pods ready with zero restarts after rollback; and the ACTIONS block confirms rollout_undo was applied with verify passing, approved by operator:eval-operator."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-2"
+run_id = "run_01M9ESMBWHNBHFRJE0EQNAXTEM"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is supported by the cited events: revision 2 introduced image 2.0.0 and ALLOC_MB=256 (seq 13, 25), the 128Mi memory limit (seq 13), OOMKilled exit 137 crash loops (seq 10), rollback to revision 1 with image 1.4.2 (seq 25, 38), and all 3 pods restored to healthy state with zero restarts (seq 41)."
+human = ""

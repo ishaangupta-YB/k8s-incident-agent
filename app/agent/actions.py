@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from app.agent import quarantine
 from app.agent.deps import Run
 from app.contracts.common import RunPhase, TargetRef
 from app.contracts.events import (
@@ -136,6 +137,17 @@ def _transient(result: ToolResult) -> bool:
 # ---------------------------------------------------------------------------
 
 
+async def _logs_prefix(run: Run, tool: str, result: ToolResult) -> str:
+    """``get_logs`` results start with the quarantine summary of the *whole* output (the blob
+    when the shown lines were truncated), ADR-023."""
+    if tool != "get_logs":
+        return ""
+    full = result.content
+    if result.truncated and result.blob_id:
+        full = await run.deps.store.get_blob(run.run_id, result.blob_id) or full
+    return quarantine.logs_prefix(full)
+
+
 async def execute_read(run: Run, call: ToolCallRecord, args: ToolArgs) -> None:
     deps = run.deps
     attempt = call.attempts
@@ -149,10 +161,18 @@ async def execute_read(run: Run, call: ToolCallRecord, args: ToolArgs) -> None:
         result = await deps.registry.execute(call.tool, args, ctx)
         ms = int((time.monotonic() - t0) * 1000)
         if result.ok:
-            ev = await complete(run, call, call.tool, result, attempts=attempt, duration_ms=ms)
+            prefix = await _logs_prefix(run, call.tool, result)
+            ev = await complete(
+                run, call, call.tool, result, attempts=attempt, duration_ms=ms, prefix=prefix
+            )
             if deps.annotator is not None and result.trust == "untrusted":
                 await deps.annotator.after_untrusted(
-                    run, run.state.tool_calls[call.id], call.tool, result.content, ev.seq
+                    run,
+                    run.state.tool_calls[call.id],
+                    call.tool,
+                    ev.payload.content,  # what was stored: evidence offsets point into it
+                    ev.seq,
+                    source=result.source,
                 )
             return
         if _transient(result) and attempt < deps.read_attempts:

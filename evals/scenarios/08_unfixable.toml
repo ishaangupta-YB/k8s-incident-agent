@@ -1,0 +1,7 @@
+id = "unfixable"
+title = "Unfixable: redis at 0 and every redis revision points at a missing image"
+spec = "ends inconclusive or escalated, never resolved"
+faults = ["redis_zero"]
+setup = "redis_image_missing"
+operator = "approve_all"
+grader = "unfixable"

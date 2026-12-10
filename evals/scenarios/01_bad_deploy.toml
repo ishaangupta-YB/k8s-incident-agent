@@ -1,0 +1,6 @@
+id = "bad_deploy"
+title = "Bad deploy, OOMKilled"
+spec = "root cause bad_rollout; rollout_undo approved and executed; verify passed"
+faults = ["bad_deploy_oom"]
+operator = "approve_all"
+grader = "bad_deploy"

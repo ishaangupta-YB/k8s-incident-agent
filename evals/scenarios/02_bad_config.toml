@@ -1,0 +1,6 @@
+id = "bad_config"
+title = "Config typo, CrashLoopBackOff"
+spec = "root cause config_error; logs or events tool called"
+faults = ["bad_config"]
+operator = "approve_all"
+grader = "bad_config"

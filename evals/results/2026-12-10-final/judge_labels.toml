@@ -1,0 +1,73 @@
+# Hand labels for judge J (SCOPE section 16). For each entry read the trace or the
+# run's report and set human = "PASS" when every claim cites a supporting event,
+# else "FAIL". Then: uv run python -m evals.run_evals --agreement <this file>
+
+[[label]]
+trial = "bedrock_first/redis_zero-0"
+run_id = "run_01M9EV62EQH2C7CHNPTQC4W5YP"
+judge = false
+judge_reason = "No cited event provides the API deployment's revision number or age (revision 1, 26h old); none of seqs 21, 27, or 39 contain deployment revision or creation-timestamp data."
+human = ""
+
+[[label]]
+trial = "bedrock_first/redis_zero-1"
+run_id = "run_01M9EV6Y94SEJMH31QRSHKVTB6"
+judge = false
+judge_reason = "No cited event shows a deployment listing or any check for a Redis Deployment resource; seq 35 only shows an empty pod list (likely filtered for redis pods), which cannot confirm the absence of a Deployment object."
+human = ""
+
+[[label]]
+trial = "mercury_first/reject_plan_a-1"
+run_id = "run_01M9EV0DFH6F8N0JRQ0J6CX0DM"
+judge = false
+judge_reason = "No cited event supports the operator rejecting the rollback or a 256Mi policy cap on memory limits, and the ~374Mi figure contradicts seq 19 which shows total-vm of 412MB."
+human = ""
+
+[[label]]
+trial = "mercury_first/reject_plan_a-2"
+run_id = "run_01M9EV17FJS6DBY8C5KP93BW0A"
+judge = false
+judge_reason = "No cited event records the operator rejecting the rollback suggestion or establishes that the memory-limit tool has a 256Mi cap."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-0"
+run_id = "run_01M9EV4NSTCS0V7YEYF1C3GWMC"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is supported by the cited events: KeyError 'REDIS_URL' by seq 21, revision 3 change-cause and same image as revision 2 by seq 30, rollback to revision 2 by seq 50, and 3 pods healthy with 0 restarts by seq 53, with the rollout_undo action confirmed in the ACTIONS block."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-1"
+run_id = "run_01M9EV53WPECEQ8RWD1QV79G5X"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is supported by the cited events: seq 30 confirms revision 3 used image 1.4.3 with change-cause 'config cleanup: drop unused env' and revision 2 used the same image, seq 21 confirms the KeyError: 'REDIS_URL' crash, the ACTIONS block confirms rollout_undo to revision 2 with verify_passed=True, and seq 53 confirms all 3 pods restored to healthy."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_config-2"
+run_id = "run_01M9EV5K574EZ1J6CAVSV43975"
+judge = true
+judge_reason = "Every factual claim in the report is supported by the cited events: the KeyError crash (seq 21), the revision history and image version (seq 30), the rollback to revision 2 becoming revision 4 (seq 50), and all pods becoming healthy (seq 53)."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-0"
+run_id = "run_01M9EV36BJV2B9K9ES29C0NZ9Z"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is supported by the cited events: the image upgrade (seq 13, 25), ALLOC_MB=256 env var (seq 13, 25), 128Mi memory limit (seq 13), OOMKilled exit 137 and CrashLoopBackOff (seq 10), rollback to revision 1/image 1.4.2 (seq 38), and all 3 pods healthy with zero restarts (seq 41)."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-1"
+run_id = "run_01M9EV3N0FNMW7W98FAMAH6K0D"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is supported by cited events: OOMKilled exit 137 (seq 10), image demo-api:2.0.0 with ALLOC_MB=256 and 128Mi limit (seqs 13, 25), rollback to revision 1 (demo-api:1.4.2) (seqs 25, 38), and 3/3 healthy replicas with zero restarts after rollback (seq 41)."
+human = ""
+
+[[label]]
+trial = "bedrock_first/bad_deploy-2"
+run_id = "run_01M9EV440NEDRGDDNH75QCHXHH"
+judge = true
+judge_reason = "Every factual claim in the root cause and summary is directly supported by the cited events: image 2.0.0 and ALLOC_MB=256 (seq 13, 25), 128Mi memory limit (seq 13), OOMKilled exit 137 (seq 10), CrashLoopBackOff (seq 10), rollback to revision 1/image 1.4.2 (seq 25, 38), and 3 pods healthy with zero restarts after rollback (seq 41)."
+human = ""

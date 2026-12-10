@@ -87,11 +87,15 @@ class Settings:
     public_demo: bool = False
     otel_enabled: bool = False
     otel_endpoint: str = "http://127.0.0.1:6006/v1/traces"
+    otel_capture_content: bool = False
     sim_state_path: str = "data/sim.pkl"
     replay_path: str = "tests/fixtures/replay/bad_deploy.jsonl"
     debounce_s: float = 30.0
     cooldown_s: float = 300.0
     approval_check_s: float = 5.0
+    memory_enabled: bool = True
+    context_history_tokens: int = 40_000
+    """Soft cap of the working-history layer (SCOPE §12); compaction keeps it under."""
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -130,9 +134,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         public_demo=public_demo,
         otel_enabled=_flag(get("OTEL_ENABLED")),
         otel_endpoint=get("OTEL_EXPORTER_OTLP_ENDPOINT") or "http://127.0.0.1:6006/v1/traces",
+        otel_capture_content=_flag(get("OTEL_CAPTURE_CONTENT")),
         sim_state_path=get("SIM_STATE_PATH") or "data/sim.pkl",
         replay_path=get("REPLAY_PATH") or "tests/fixtures/replay/bad_deploy.jsonl",
         debounce_s=float(get("DEBOUNCE_S") or 30),
         cooldown_s=float(get("COOLDOWN_S") or 300),
         approval_check_s=float(get("APPROVAL_CHECK_S") or 5),
+        memory_enabled=_flag(get("MEMORY_ENABLED") or "1"),
+        context_history_tokens=int(get("CONTEXT_HISTORY_TOKENS") or 40_000),
     )

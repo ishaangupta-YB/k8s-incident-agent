@@ -6,6 +6,8 @@ reverted" in ``run.finished.actions`` (E29).
 
 from __future__ import annotations
 
+import logging
+
 from app.agent.actions import fail
 from app.agent.deps import Run
 from app.contracts.common import Outcome
@@ -13,6 +15,10 @@ from app.contracts.events import ActionTaken, EventType
 from app.contracts.tools import ConcludeArgs, ToolErrorClass
 
 OPEN = ("requested", "awaiting_approval", "approved", "running")
+MEMORY_OUTCOMES = ("resolved", "escalated")
+"""Outcomes that propose an episode (ADR-026). Inconclusive and failed runs teach nothing
+reliable."""
+log = logging.getLogger(__name__)
 
 
 def actions_taken(run: Run) -> list[ActionTaken]:
@@ -87,6 +93,12 @@ async def finish_run(
                 ToolErrorClass.CANCELLED,
                 f"run ended ({outcome}) before this call finished: {note}",
             )
+    if run.deps.memory is not None and conclude is not None and outcome in MEMORY_OUTCOMES:
+        try:
+            await run.deps.memory.propose(run, outcome, conclude.root_cause)
+        except Exception as exc:  # memory is an extra: it never blocks the finish
+            log.warning("memory_propose_failed run_id=%s error=%s", run.run_id, exc)
+        await run.refresh()
     actions = actions_taken(run)
     await run.emit(
         EventType.RUN_FINISHED,

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from app import policy
+from app.agent.compaction import ContextBudget
 from app.agent.deps import AgentDeps
 from app.agent.judging import Annotator
 from app.config import Settings
@@ -34,6 +35,7 @@ from app.contracts.llm import (
 from app.judge.offline import OfflineJudge
 from app.llm import demo_script
 from app.llm.scripted import RecordingJudge, RecordingLLM, load_recordings, remap_call_ids
+from app.memory import Memory, MemoryStore
 from app.runtime import RunExecutor
 from app.store import Store
 from app.tools.registry import Registry
@@ -97,9 +99,16 @@ class Services:
     provider_chains: ProviderChains
 
     def chains(self) -> dict[str, Any]:
-        return {"planner": self.planner, "judge": self.judge}
+        out = {"planner": self.planner, "judge": self.judge}
+        summarizer = self.executor.deps.summarizer
+        if summarizer is not None:
+            out["summarizer"] = summarizer
+        return out
 
     async def close(self) -> None:
+        mem = self.executor.deps.memory
+        if mem is not None:
+            await mem.store.close()
         await self.store.close()
 
 
@@ -118,12 +127,22 @@ def _backend(settings: Settings) -> Any:
     return PersistentSim(settings.sim_state_path, seed=settings.sim_seed)
 
 
+def _summarizer(settings: Settings) -> Any:
+    """The summarizer chain for compaction. Replay has none: compaction then uses the
+    code-built summary, so no keys are needed (ADR-025)."""
+    if settings.llm_mode == "replay":
+        return None
+    from app.llm.factory import build_chain
+
+    return build_chain("summarizer", settings)
+
+
 def _providers(settings: Settings) -> tuple[Any, Any, ProviderChains]:
     if settings.llm_mode == "replay":
         planner = ReplayPlanner(settings.replay_path)
         judge = OfflineJudge()
         chains = ProviderChains(
-            planner=[f"replay:{planner.model}"], summarizer=[f"replay:{planner.model}"],
+            planner=[f"replay:{planner.model}"], summarizer=["code:summary-v1"],
             judge=["offline:rules-v1"],
         )  # fmt: skip
         return planner, judge, chains
@@ -157,6 +176,9 @@ def build_services(settings: Settings) -> Services:
         verifier=CodeVerifier(backend),
         annotator=Annotator(judge),
         precheck=True,
+        summarizer=_summarizer(settings),
+        context_budget=ContextBudget(history_soft_cap=settings.context_history_tokens),
+        memory=Memory(MemoryStore(settings.db_path), backend) if settings.memory_enabled else None,
     )
     executor = RunExecutor(deps)
     log.info(

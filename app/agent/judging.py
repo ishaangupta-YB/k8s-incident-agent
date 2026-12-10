@@ -18,6 +18,7 @@ import logging
 import re
 from typing import Any
 
+from app.agent import quarantine, tokens
 from app.agent.deps import Run
 from app.contracts.common import IncidentCategory, Severity
 from app.contracts.events import EventType, ToolCallRecord
@@ -37,11 +38,14 @@ from app.contracts.llm import (
     Question,
     ScoreAnswer,
     ScoreQ,
+    ToolResultPart,
 )
 
 log = logging.getLogger(__name__)
 
 INJECTION_THRESHOLD = 0.5
+PATTERN_PROVIDER = "code:instruction-pattern"
+"""``injection.flagged`` provider when the code pattern, not a judge, flagged the output."""
 SPAN_MIN_CONFIDENCE = 0.5
 MAX_JUDGE_CHARS = 20_000
 
@@ -171,7 +175,14 @@ class Annotator:
     # -- after untrusted tool output -----------------------------------------------------------
 
     async def after_untrusted(
-        self, run: Run, call: ToolCallRecord, tool: str, content: str, source_seq: int
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        content: str,
+        source_seq: int,
+        *,
+        source: str = "",
     ) -> None:
         text = content[:MAX_JUDGE_CHARS]
         if not text.strip():
@@ -179,22 +190,91 @@ class Annotator:
         if tool == "get_logs":
             await self._log_spans(run, call, text, source_seq)
         res = await self._ask(run, text, {"injection": INJECTION_Q}, "injection")
-        if res is None:
+        ans = res.answers.get("injection") if res is not None else None
+        if (
+            res is not None
+            and isinstance(ans, NoulAnswer)
+            and ans.probability >= INJECTION_THRESHOLD
+        ):
+            await self._flag(run, call, tool, source, content, source_seq, text,
+                             ans.probability, res.provider, res.calibrated)  # fmt: skip
+        elif quarantine.instruction_like(content, tool):
+            # ADR-029: a backstop for a judge that scores a known pattern low or is down.
+            await self._flag(run, call, tool, source, content, source_seq, content,
+                             1.0, PATTERN_PROVIDER, False)  # fmt: skip
+
+    async def _flag(
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        source: str,
+        content: str,
+        source_seq: int,
+        text: str,
+        probability: float,
+        provider: str,
+        calibrated: bool,
+    ) -> None:
+        excerpt = injection_excerpt(quarantine.raw_part(text, tool))
+        await run.emit(
+            EventType.INJECTION_FLAGGED,
+            {
+                "source_seq": source_seq,
+                "tool_call_id": call.id,
+                "probability": probability,
+                "excerpt": excerpt,
+                "provider": provider,
+                "calibrated": calibrated,
+            },
+            actor="agent",
+        )
+        by = "an instruction-pattern check" if provider == PATTERN_PROVIDER else None
+        await self._quarantine(run, call, tool, source, content, source_seq, excerpt,
+                               probability, by)  # fmt: skip
+
+    async def _quarantine(
+        self,
+        run: Run,
+        call: ToolCallRecord,
+        tool: str,
+        source: str,
+        content: str,
+        source_seq: int,
+        excerpt: str,
+        probability: float,
+        flagged_by: str | None = None,
+    ) -> None:
+        """ADR-023: replace the planner's copy of a flagged output with its quarantined view
+        before the planner ever sees it (results reach the model only in the next turn)."""
+        stub = quarantine.quarantined_view(
+            seq=source_seq, tool=tool, source=source or f"tool:{tool}", content=content,
+            excerpt=excerpt, probability=probability,
+            **({"flagged_by": flagged_by} if flagged_by else {}),
+        )  # fmt: skip
+        before = tokens.history_tokens(run.state.history)
+        old = next(
+            (
+                p.content
+                for m in run.state.history
+                for p in m.parts
+                if isinstance(p, ToolResultPart) and p.call_id == call.id
+            ),
+            None,
+        )
+        if old is None:
             return
-        ans = res.answers.get("injection")
-        if isinstance(ans, NoulAnswer) and ans.probability >= INJECTION_THRESHOLD:
-            await run.emit(
-                EventType.INJECTION_FLAGGED,
-                {
-                    "source_seq": source_seq,
-                    "tool_call_id": call.id,
-                    "probability": ans.probability,
-                    "excerpt": injection_excerpt(text),
-                    "provider": res.provider,
-                    "calibrated": res.calibrated,
-                },
-                actor="agent",
-            )
+        after = before - tokens.estimate(old) + tokens.estimate(stub)
+        await run.emit(
+            EventType.CONTEXT_COMPACTED,
+            {
+                "tokens_before": before,
+                "tokens_after": max(0, after),
+                "cleared": [f"quarantined {tool} output {call.id} (injection p={probability:.2f})"],
+                "stubs": {call.id: stub},
+            },
+            actor="agent",
+        )
 
     async def _log_spans(self, run: Run, call: ToolCallRecord, text: str, source_seq: int) -> None:
         q = ExtractQ(

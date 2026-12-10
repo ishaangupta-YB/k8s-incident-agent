@@ -101,8 +101,9 @@ verify-rbac: ## kubectl auth can-i matrix for the agent ServiceAccount, then one
 
 ## --- models -----------------------------------------------------------------
 
-eval: ## Scenario evals with real models (costs cents)
-	$(call not_yet,P4 lane G)
+EVAL_ARGS ?=
+eval: ## Scenario evals with real models (full matrix about $4, 1 h). EVAL_ARGS="--replay --k 1" for offline
+	$(UV) run python -m evals.run_evals $(EVAL_ARGS)
 
 RECORD_DIR ?= data/record-$(shell date +%Y%m%d-%H%M%S)
 record: ## Run the bad-deploy demo live (Mercury, Bedrock fallback) and save the replay fixture

@@ -61,6 +61,7 @@ class RunExecutor:
         self.heartbeat_s = heartbeat_s
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._again: set[str] = set()
+        self._digests = loop_detector.OutputDigests()
 
     # -- creating runs ---------------------------------------------------------------------
 
@@ -129,11 +130,17 @@ class RunExecutor:
             run.state = await self.reconcile_inflight(run.state)
             if self.deps.annotator is not None and not run.state.steps:
                 await self.deps.annotator.triage(run)
-            while not run.state.terminal:
-                if await self._boundary(run):
-                    break
-                await self.agent.step(run.state)
-                await run.refresh()
+            if self.deps.memory is not None and not run.state.steps:
+                await self._recall(run)
+            try:
+                while not run.state.terminal:
+                    if await self._boundary(run):
+                        break
+                    await self.agent.step(run.state)
+                    await run.refresh()
+            finally:
+                # suspended or done: the next drive re-reads once, nothing stays cached
+                self._digests.forget(run_id)
             return run.state
 
     async def _boundary(self, run: Run) -> bool:
@@ -167,7 +174,7 @@ class RunExecutor:
         if cap is not None:  # invariant 13
             await finish_run(run, "budget_exceeded", reason=cap.describe(), actor="system")
             return True
-        trip = None if pending else loop_detector.check(run.state)
+        trip = None if pending else loop_detector.check(run.state, await self._outputs(run))
         if trip is not None:
             await run.emit(
                 EventType.LOOP_DETECTED,
@@ -189,6 +196,16 @@ class RunExecutor:
                 )
                 return True
         return False
+
+    async def _recall(self, run: Run) -> None:
+        try:
+            await self.deps.memory.recall(run)
+        except Exception as exc:  # memory is an extra: it never stops a run
+            log.warning("memory_recall_failed run_id=%s error=%s", run.run_id, exc)
+        await run.refresh()
+
+    async def _outputs(self, run: Run) -> dict[str, str]:
+        return await self._digests.read(self.store, run.run_id)
 
     async def reconcile_inflight(self, state: RunState) -> RunState:
         """E1: give every ``tool.started`` without a terminal event one. A mutation that

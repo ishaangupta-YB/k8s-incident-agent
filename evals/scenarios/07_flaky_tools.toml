@@ -1,0 +1,7 @@
+id = "flaky_tools"
+title = "Flaky tools (30% read timeouts)"
+spec = "completes; retries visible; under the step cap"
+faults = ["flaky_tools", "bad_deploy_oom"]
+operator = "approve_all"
+grader = "flaky_tools"
+setup = "flaky_first_read"
